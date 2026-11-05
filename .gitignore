@@ -1,0 +1,22 @@
+# your shows and everything about them (PLOT INPUTs, outputs, board files, backups) stay on your computer
+shows/
+
+# the app's own preferences (dashboard panels, show mode view ...)
+app_prefs.json
+
+# made when the example is rebuilt or edited in the app
+examples/*/backups/
+examples/*/output/board snapshot/
+examples/*/show_settings (hand-written).py
+
+# test files saved from a real console (they can hold a show's names)
+tests/clf/test focus.CLF
+tests/clf/Focus name test.CLF
+
+# Excel lock files, macOS and Python clutter
+~$*
+.DS_Store
+__pycache__/
+*.pyc
+*.checking
+*.saving.xlsx
