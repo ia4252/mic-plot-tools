@@ -129,7 +129,8 @@ def existing_cues(d, nums):
                 if not m:
                     continue
                 k = m.group(1).upper()
-                what = re.sub(r"\s*\([\d.]+\)\s*$", "", line.split(":", 1)[1]).strip() if ":" in line and not m.group(3) else ""
+                main = line.split(" | ")[0]
+                what = re.sub(r"\s*\([\d.]+\)\s*$", "", main.split(":", 1)[1]).strip() if ":" in main and not m.group(3) else ""
                 have.setdefault(f"{k}{num_text(m.group(2))}", (n, what))
                 if m.group(3):
                     a, b = float(m.group(2)), float(m.group(3))
@@ -214,9 +215,9 @@ def lines_for(cues):
                 c = cs[i]
                 where = f" ({c['act']}.{c['page']})" if c["act"] and c["page"] else (f" (p{c['page']})" if c["page"] else "")
                 if j > i:
-                    text_lines.append(f"{k.upper()}{c['number']}-{cs[j]['number']}: {c['what']} x{j - i + 1}{where}")
+                    text_lines.append(f"{k.upper()}{c['number']}-{cs[j]['number']}: {c['what']} x{j - i + 1}{where}" + (f" | {c['when']}" if c["when"] else ""))
                 else:
-                    text_lines.append(f"{k.upper()}{c['number']}: {c['what']}{where}")
+                    text_lines.append(f"{k.upper()}{c['number']}: {c['what']}{where}" + (f" | {c['when']}" if c["when"] else ""))
                 i = j + 1
             res[n][k] = "\n".join(text_lines)
     return res

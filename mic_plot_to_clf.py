@@ -271,7 +271,7 @@ DEFAULT_MAPPING = {
     "ON": dict(mic="on", label="{name}", color="Green", icon="keep"),
     "OFF": dict(mic="off", label="{name}", color="Yellow", icon="keep"),
     "OUT": dict(mic="off", label="{name}", color="Off", icon="keep"),
-    "SWITCH": dict(mic="off", label=">{name}", color="Magenta", icon="keep"),
+    "SWITCH": dict(mic="off", label=">{name}", color="Red", icon="keep"),
     "LINE": dict(mic="on", label="*{name}", color="Purple", icon="keep"),
     "LEAD": dict(mic="on", label="^{name}", color="Blue", icon="keep"),
     "ON-OFF": dict(mic="on", label="-{name}", color="Purple", icon="keep"),

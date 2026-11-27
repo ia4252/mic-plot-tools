@@ -10,9 +10,18 @@ const STATES = ["ON", "LEAD", "LINE", "OFF", "SWITCH", "OUT", "ON-OFF", "OFF-ON"
 const STATE_INFO = {ON: ["On", "O"], LEAD: ["Lead", "L"], LINE: ["One line", "I"], OFF: ["On stage, off", "F"], SWITCH: ["Switch", "S"], OUT: ["Offstage", "X"],
   "ON-OFF": ["↘ on, goes off", "-"], "OFF-ON": ["↗ off, goes on", "+"], "ON-OFF-ON": ["↕ on, off, on…", "!"], "OFF-ON-OFF": ["↕ off, on, off…", "?"]};
 const KEY_STATE = {o: "ON", l: "LEAD", i: "LINE", f: "OFF", s: "SWITCH", x: "OUT", "-": "ON-OFF", "+": "OFF-ON", "=": "OFF-ON", "!": "ON-OFF-ON", "?": "OFF-ON-OFF"};
-const NOTE_KINDS = [["solo", "♪ solo"], ["line", "★ line"], ["when", "⏱ when (mid-scene)"], ["early shows", "† early shows"], ["question", "? question"], ["note", "✎ note"]];
+const NOTE_KINDS = [["solo", "♪ solo"], ["line", "★ line"], ["when", "⏱ when (mid-scene)"], ["page", "📄 page"], ["early shows", "† early shows"], ["question", "? question"], ["note", "✎ note"]];
 const NOTE_ALIAS = {q: "question"};
-const NOTE_FLAG = {solo: "♪", line: "★", when: "⏱", "early shows": "†", question: "?", note: "✎"};
+const NOTE_FLAG = {solo: "♪", line: "★", when: "⏱", page: "📄", "early shows": "†", question: "?", note: "✎"};
+// a cue's script page, from the end of its text: "SQ12: Thunder (2.41)" (act.page), "(p41)" or "(41)" -> {text, page}
+function cuePage(t) {        // also the "taken on" text after " | ": {text, page, act, go}
+  const [main, ...rest] = String(t).split(" | ");
+  const go = rest.join(" | ").trim();
+  const m = main.match(/^(.*?)\s*\((?:(\d+)\.(\d+[a-z]?)|p\.?\s*(\d+[a-z]?)|(\d+[a-z]?))\)\s*$/i);
+  if (!m) return {text: main, page: "", go};
+  return {text: m[1], page: m[3] || m[4] || m[5], act: m[2] || "", go};
+}
+const pageTag = pg => pg ? ` <span class="pgtag">p${esc(pg)}</span>` : "";
 const COLW = {ql: 50, act: 46, scene: 210, page: 54, cue: 230, sq: 190, pq: 190, lq: 190, band: 190, shared: 64, notes: 210, text: 150, ch: 124};
 const OPTIONAL = ["ql", "page", "cue", "sq", "pq", "lq", "band", "shared", "notes"];
 const COL_HELP = {

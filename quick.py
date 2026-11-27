@@ -42,7 +42,7 @@ def snapshot_path(folder):
 META = os.path.join(SNAP_DIR, "about.json")
 
 
-def take_snapshot(folder, src=None, loaded=None, name=None):
+def take_snapshot(folder, src=None, loaded=None, name=None, version=None):
     """record what's on the board: the show's current scene file, or a file you loaded earlier.
     If that file's scenes have other numbers than the show's (e.g. a file's 1-60 loaded into the board's 101-160),
     they're moved to the show's numbers. loaded = when it went on the board (text, e.g. 2026-11-02)."""
@@ -78,12 +78,23 @@ def take_snapshot(folder, src=None, loaded=None, name=None):
                 source_date=time.strftime("%Y-%m-%d %H:%M", time.localtime(os.path.getmtime(src))),
                 loaded=loaded or (time.strftime("%Y-%m-%d %H:%M") if from_output else
                                   time.strftime("%Y-%m-%d %H:%M", time.localtime(os.path.getmtime(src)))),
-                taken=time.strftime("%Y-%m-%d %H:%M"), shift=shift,
+                taken=time.strftime("%Y-%m-%d %H:%M"), shift=shift, version=version, by_hand={},
                 scenes=f"{min(have)}–{max(have)}" + (f" → {min(have) + shift}–{max(have) + shift}" if shift else ""))
+    write_meta(folder, meta)
+    write_log(folder, [])
+    if version is None:                     # keep a copy of what went on the board in the history too
+        e = archive(folder, snapshot_path(folder), how="loaded" if not from_output else "build",
+                    label=meta["source"], when=meta["loaded"] if not from_output else None, pin=True)
+        meta["version"] = e["id"] if e else latest_id(folder)
+        write_meta(folder, meta)
+    else:
+        pin(folder, version, True)
+    return meta
+
+
+def write_meta(folder, meta):
     with open(os.path.join(folder, META), "w", encoding="utf-8") as f:
         json.dump(meta, f, indent=1)
-    write_log(folder, [])
-    return meta
 
 
 def snapshot_meta(folder):
@@ -128,6 +139,194 @@ def undo(folder):
     os.utime(plot)
     write_log(folder, items)
     return last["text"]
+
+
+# ------------------------------------------------------------------ scene file history
+# Every scene file the app makes (and every file you say you loaded) is kept, gzipped (~0.4 MB instead of 3 MB),
+# in output/scene history/, with when it was made and what changed. The last KEEP are kept, plus every one that
+# was on the board or that you pinned; older ones are deleted. You can say any of them is what's on the board,
+# preview what differs, or save a copy back out as a .CLF.
+HIST_DIR = os.path.join("output", "scene history")
+HIST = os.path.join(HIST_DIR, "history.json")
+KEEP = 25
+
+
+def read_history(folder):
+    try:
+        with open(os.path.join(folder, HIST), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return []
+
+
+def write_history(folder, items):
+    os.makedirs(os.path.join(folder, HIST_DIR), exist_ok=True)
+    tmp = os.path.join(folder, HIST) + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(items, f, indent=1)
+    os.replace(tmp, os.path.join(folder, HIST))
+
+
+def latest_id(folder):
+    h = read_history(folder)
+    return h[-1]["id"] if h else None
+
+
+def _sha(path):
+    import hashlib
+    with open(path, "rb") as f:
+        return hashlib.sha1(f.read()).hexdigest()
+
+
+def version_file(folder, vid):
+    """a kept version as a .CLF (unpacked into a temporary file next to the history)"""
+    import gzip
+    e = next((e for e in read_history(folder) if e["id"] == vid), None)
+    if not e:
+        raise ValueError("that version isn't kept any more")
+    out = os.path.join(folder, HIST_DIR, ".open", vid + ".CLF")
+    if not os.path.exists(out):
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        for old in glob.glob(os.path.join(folder, HIST_DIR, ".open", "*.CLF")):      # only a few unpacked at a time
+            if time.time() - os.path.getmtime(old) > 600:
+                os.remove(old)
+        with gzip.open(os.path.join(folder, HIST_DIR, e["file"]), "rb") as f, open(out + ".tmp", "wb") as g:
+            shutil.copyfileobj(f, g)
+        os.replace(out + ".tmp", out)
+    return out
+
+
+def summarize(old_path, new_path, chans):
+    """what changed between two scene files, in a line"""
+    ch = compare(old_path, new_path, chans)
+    mics = [c["n"] for c in ch if c["kind"] == "changed" and c["ch"]]
+    text = [c["n"] for c in ch if c["kind"] == "changed" and not c["ch"]]
+    cut = [c["n"] for c in ch if c["kind"] == "cut"]
+    add = [c["n"] for c in ch if c["kind"] == "added"]
+    short = lambda xs: ", ".join(map(str, xs[:10])) + (f" … (+{len(xs) - 10})" if len(xs) > 10 else "")
+    parts = ([f"mics in {len(mics)} scene{'s' * (len(mics) > 1)}: {short(mics)}"] if mics else []) + \
+            ([f"titles / comments only: {short(text)}"] if text else []) + \
+            ([f"cut: {short(cut)}"] if cut else []) + ([f"added: {short(add)}"] if add else [])
+    return "; ".join(parts) or "no board differences (cues / notes / sheets only)", dict(mics=mics, text=text, cut=cut, added=add)
+
+
+def archive(folder, path, how="build", label="", when=None, pin=False):
+    """keep a copy of this scene file (if it isn't the same as the last kept one). Returns the new entry or None."""
+    import gzip
+    if not path or not os.path.exists(path):
+        return None
+    h = read_history(folder)
+    sha = _sha(path)
+    same = next((e for e in h if e["sha"] == sha), None)
+    if same:
+        if pin and not same.get("pin"):
+            same["pin"] = True
+            write_history(folder, h)
+        return None
+    vid = time.strftime("%Y%m%d-%H%M%S") + "-" + sha[:6]
+    os.makedirs(os.path.join(folder, HIST_DIR), exist_ok=True)
+    with open(path, "rb") as f, gzip.open(os.path.join(folder, HIST_DIR, vid + ".CLF.gz"), "wb", compresslevel=6) as g:
+        shutil.copyfileobj(f, g)
+    entry = dict(id=vid, file=vid + ".CLF.gz", sha=sha, how=how, label=label or os.path.basename(path),
+                 made=when or time.strftime("%Y-%m-%d %H:%M", time.localtime(os.path.getmtime(path))),
+                 kept=time.strftime("%Y-%m-%d %H:%M"), pin=pin, size=os.path.getsize(os.path.join(folder, HIST_DIR, vid + ".CLF.gz")))
+    # what changed since the one before, and the plot changes in between (from the change log)
+    prev = h[-1] if h else None
+    try:
+        a = plot_io.analyze(folder)
+        if prev and a.get("ok"):
+            entry["summary"], entry["detail"] = summarize(version_file(folder, prev["id"]), path, a["board"])
+    except Exception as e:
+        entry["summary"] = f"(couldn't compare: {e})"
+    if prev:
+        entry["notes"] = [l["text"] for l in read_log(folder) if l["time"] >= prev["kept"][:16]][-12:]
+    h.append(entry)
+    write_history(folder, prune(folder, h))
+    return entry
+
+
+def prune(folder, h):
+    """keep the last KEEP, plus pinned ones / ones that were on the board, plus the newest"""
+    on_board = snapshot_meta(folder).get("version")
+    loose = [e for e in h if not e.get("pin") and e["id"] != on_board]
+    drop = {e["id"] for e in loose[:-KEEP]} if len(loose) > KEEP else set()
+    drop.discard(h[-1]["id"])
+    for e in h:
+        if e["id"] in drop:
+            try:
+                os.remove(os.path.join(folder, HIST_DIR, e["file"]))
+            except OSError:
+                pass
+    return [e for e in h if e["id"] not in drop]
+
+
+def pin(folder, vid, on=True):
+    h = read_history(folder)
+    for e in h:
+        if e["id"] == vid:
+            e["pin"] = bool(on)
+    write_history(folder, h)
+
+
+def note_version(folder, vid, text):
+    h = read_history(folder)
+    for e in h:
+        if e["id"] == vid:
+            e["note"] = text
+    write_history(folder, h)
+
+
+def snapshot_from_version(folder, vid, loaded):
+    e = next((e for e in read_history(folder) if e["id"] == vid), None)
+    if not e:
+        raise ValueError("that version isn't kept any more")
+    return take_snapshot(folder, version_file(folder, vid), loaded, name=e["label"] + f" (made {e['made']})", version=vid)
+
+
+def catch_up(folder):
+    """keep the current scene file, and (once) the file that's on the board, if they aren't in the history yet"""
+    meta = snapshot_meta(folder)
+    if meta and not meta.get("version") and os.path.exists(snapshot_path(folder)):
+        e = archive(folder, snapshot_path(folder), how="loaded", label=meta.get("source", "on the board"),
+                    when=meta.get("loaded"), pin=True)
+        meta["version"] = e["id"] if e else next((x["id"] for x in read_history(folder) if x["sha"] == _sha(snapshot_path(folder))), None)
+        meta.setdefault("by_hand", {})
+        write_meta(folder, meta)
+    cur = scene_file(folder)
+    if cur:
+        archive(folder, cur, how="build", label=os.path.basename(cur))
+
+
+# ------------------------------------------------------------------ changes done on the board by hand
+def mark_by_hand(folder, scenes, done=True):
+    """you did these scenes' steps on the console by hand: the snapshot of the board takes those scenes from the
+    current scene file (and keeps what it had, so it can be undone)"""
+    import base64, gzip
+    meta = snapshot_meta(folder)
+    if not meta or not os.path.exists(snapshot_path(folder)):
+        raise ValueError("tell the app what's on the board first")
+    bh = meta.setdefault("by_hand", {})
+    snap = C.CLF(snapshot_path(folder))
+    if done:
+        cur = C.CLF(scene_file(folder))
+        for n in scenes:
+            old = snap.scene(n)
+            if str(n) not in bh:                # remember what the board had before the first change by hand
+                bh[str(n)] = dict(was=base64.b64encode(gzip.compress(bytes(old.raw))).decode() if old else "")
+            bh[str(n)]["time"] = time.strftime("%Y-%m-%d %H:%M")
+            new = cur.scene(n)
+            snap.put_scene(n, C.Chunk(bytes(new.raw)) if new else C.Chunk(b"\x03" + b"\0" * 7))
+    else:
+        for n in scenes:
+            e = bh.pop(str(n), None)
+            if e is None:
+                continue
+            snap.put_scene(n, C.Chunk(gzip.decompress(base64.b64decode(e["was"]))) if e["was"] else C.Chunk(b"\x03" + b"\0" * 7))
+    tmp = snapshot_path(folder) + ".new"
+    snap.save(tmp)
+    os.replace(tmp, snapshot_path(folder))
+    write_meta(folder, meta)
+    return sorted(int(k) for k in bh)
 
 
 # ------------------------------------------------------------------ comparing two scene files
@@ -244,12 +443,22 @@ def status(folder, against=None):
     new = scene_file(folder)
     base = against or snapshot_path(folder)
     a = plot_io.analyze(folder)
+    if not against:
+        try:
+            catch_up(folder)
+        except Exception:
+            pass
     res = dict(scene_file=os.path.relpath(new, folder) if new else None, snapshot=None, log=read_log(folder),
-               ok=a.get("ok", False), error=a.get("error", ""), changes=[], steps=[], tip="", how_to=HOW_TO)
+               ok=a.get("ok", False), error=a.get("error", ""), changes=[], steps=[], tip="", how_to=HOW_TO,
+               history=[{k: v for k, v in e.items() if k != "sha"} for e in read_history(folder)])
     if not os.path.exists(base):
         return res
     res["snapshot"] = dict(path=os.path.relpath(base, folder), mtime=os.path.getmtime(base),
                            **({} if against else snapshot_meta(folder)))
+    bh = res["snapshot"].pop("by_hand", None) or {}
+    res["snapshot"]["by_hand"] = {k: v.get("time", "") for k, v in bh.items()}
+    sha = _sha(new) if new else None
+    res["current_version"] = next((e["id"] for e in read_history(folder) if e["sha"] == sha), None)
     if not new or not a.get("ok"):
         return res
     chans = a["board"]

@@ -25,7 +25,7 @@ from urllib.parse import parse_qs, urlparse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import cues_import, plot_io, quick, settings_io
+import cues_import, live, plot_io, quick, settings_io
 
 APP = os.path.join(HERE, "app")
 PREFS = os.path.join(HERE, "app_prefs.json")
@@ -240,7 +240,13 @@ def build(folder, out="", base=""):
         if os.path.abspath(b) == os.path.abspath(inside(out)):
             return False, "the output can't be the same file as the base file"
         args += ["--base", b]
-    return run(args)
+    ok, text = run(args)
+    if ok:
+        try:
+            quick.archive(folder, inside(out))       # keep this version in the scene file history
+        except Exception as e:
+            text += f"\n(couldn't keep a copy in the scene file history: {e})"
+    return ok, text
 
 
 def act_sheets(a):
@@ -389,6 +395,55 @@ def act_quick_undo(a):
     return ok, dict(out=f"Undid: {text}" if ok else out, view=quick_view(folder))
 
 
+def act_quick_byhand(a):
+    """you did these scenes' steps on the console by hand (or undo that)"""
+    folder = show_dir(a)
+    scenes = [int(n) for n in a.get("scenes", [])]
+    quick.mark_by_hand(folder, scenes, bool(a.get("done", True)))
+    word = "done on the board by hand" if a.get("done", True) else "back to not done"
+    return True, dict(out=f"QL {', '.join(map(str, scenes))}: {word}", view=quick_view(folder))
+
+
+def act_quick_version(a):
+    """the scene file history: say one is on the board, pin it, note it, preview it, save a copy"""
+    folder = show_dir(a)
+    vid, op = a["id"], a.get("op")
+    if op == "loaded":
+        m = quick.snapshot_from_version(folder, vid, (a.get("loaded") or "").strip() or None)
+        return True, dict(out=f"On the board: {m['source']}, since {m['loaded']}", view=quick_view(folder))
+    if op == "pin":
+        quick.pin(folder, vid, a.get("on", True))
+        return True, dict(out="", view=quick_view(folder))
+    if op == "note":
+        quick.note_version(folder, vid, str(a.get("text", ""))[:300])
+        return True, dict(out="", view=quick_view(folder))
+    if op == "export":
+        e = next(e for e in quick.read_history(folder) if e["id"] == vid)
+        d = os.path.join(folder, "output", "old versions")
+        os.makedirs(d, exist_ok=True)
+        name = re.sub(r"[\\/:]", "-", f"{os.path.splitext(e['label'])[0]} ({e['made']}).CLF")
+        p = os.path.join(d, name)
+        shutil.copy2(quick.version_file(folder, vid), p)
+        return True, dict(out=f"Saved {rel(p)}", path=rel(p))
+    if op == "preview":
+        an = plot_io.analyze(folder)
+        if not an.get("ok"):
+            return False, an.get("error", "")
+        v = quick.version_file(folder, vid)
+        mic = {int(k): x for k, x in an["mic_numbers"].items()}
+        out = {}
+        cur = quick.scene_file(folder)
+        if cur:
+            out["to_current"] = quick.summarize(v, cur, an["board"])[0]
+            out["steps"], _ = quick.board_steps(quick.compare(v, cur, an["board"]), mic)
+        if os.path.exists(quick.snapshot_path(folder)):
+            out["vs_board"] = quick.summarize(quick.snapshot_path(folder), v, an["board"])[0]
+        clf, offs = quick.C.CLF(v), quick.C.load_offsets()
+        out["scenes"] = [dict(n=n, title=quick.scene_state(clf.scene(n), offs, an["board"])["title"]) for n in clf.stored_scenes()]
+        return True, out
+    return False, "unknown"
+
+
 def act_quick_snapshot(a):
     """the board matches the current scene file, or: this is the file I loaded (uploaded), on this date"""
     folder = show_dir(a)
@@ -438,6 +493,55 @@ def act_cues_apply(a):
     return ok, dict(out=f"Put {n} cues in ({len(p['changes'])} scenes changed); the sheets and board scenes are made again." if ok else out)
 
 
+# ------------------------------------------------------------------ MIDI / OSC (live.py)
+HUB = [None]
+_SCENES = {}
+
+
+def scene_info(show, ql):
+    """the details outgoing messages can use for one scene: {ql} {index} {title} {page} {cue} {sq} {pq}"""
+    try:
+        folder = inside(show)
+        plot = plot_io.find_plot(folder)
+        key = (folder, os.path.getmtime(plot))
+        if _SCENES.get(folder, (None,))[0] != key:
+            _SCENES[folder] = (key, plot_io.analyze(folder))
+        a = _SCENES[folder][1]
+        k, s = next((k, s) for k, s in enumerate(a["scenes"]) if s["n"] == int(ql))
+    except Exception:
+        return {}
+    first = lambda typ: next((re.sub(r"^\D*", "", m.group(1)) for t in s["cue"] + s["extra"]
+                              for m in [re.match(rf"^{typ}\s*([\d.]+)", t, re.I)] if m), "")
+    return dict(ql=s["n"], index=k + 1, title=s["title"], page=s["page"], cue=(s["cue"] or [""])[0], sq=first("SQ"), pq=first("PQ"))
+
+
+def hub():
+    if HUB[0] is None:
+        HUB[0] = live.Hub(scene_info)
+    return HUB[0]
+
+
+def act_live_save(a):
+    hub().save(a["config"])
+    return True, dict(out="Saved the connections", state=hub().state())
+
+
+def act_live_event(a):
+    """Show mode moved (or GO / next / back): send what the outgoing rules say"""
+    sent = hub().event(a)
+    return True, dict(out="", sent=sent)
+
+
+def act_live_test(a):
+    r = hub().test(a)
+    return r == "sent", r
+
+
+def act_live_learn(a):
+    hub().learn = None if a.get("cancel") else (a.get("conn") or "*")
+    return True, dict(out="", learning=hub().learn)
+
+
 def act_notes_save(a):
     """replace the show notes (PLOT INPUT > Show notes tab), then remake the sheets so they show up"""
     folder = show_dir(a)
@@ -469,17 +573,175 @@ def notes_raw(folder):
     return plot_io.read(plot)["show_notes"] if plot else []
 
 
+# ------------------------------------------------------------------ script follow (follow/), only when switched on
+# Switched off (the default), nothing of it is imported or started, the page doesn't load follow.js, and Show mode
+# is exactly as it was. Its settings are in follow.json (your rig; not in git).
+FOLLOW_CFG = os.path.join(HERE, "follow.json")
+FOLLOWER = [None]
+FOLLOW_LISTENERS = []
+FOLLOW_LOCK = threading.Lock()
+
+
+def follow_enabled():
+    try:
+        with open(FOLLOW_CFG, encoding="utf-8") as f:
+            return bool(json.load(f).get("enabled"))
+    except (OSError, ValueError):
+        return False
+
+
+def follow_push(msg):
+    with FOLLOW_LOCK:
+        for q in list(FOLLOW_LISTENERS):
+            if q.qsize() < 500:
+                q.put(msg)
+
+
+def follower():
+    if not follow_enabled():
+        raise ValueError("Script follow is switched off")
+    if FOLLOWER[0] is None:
+        from follow import core
+        FOLLOWER[0] = core.Follower(follow_push)
+    return FOLLOWER[0]
+
+
+def act_follow_enable(a):
+    from follow import core
+    c = core.load_config()
+    c["enabled"] = bool(a.get("on"))
+    if not c["enabled"] and FOLLOWER[0]:
+        FOLLOWER[0].stop()
+        FOLLOWER[0] = None
+    core.save_config(c)
+    return True, dict(out="Script follow is " + ("on" if c["enabled"] else "off: none of it runs"), enabled=c["enabled"])
+
+
+def follow_shows():
+    try:
+        with open(FOLLOW_CFG, encoding="utf-8") as f:
+            c = json.load(f)
+        return sorted(k for k, v in c.get("shows", {}).items() if v), c.get("link", "following")
+    except (OSError, ValueError):
+        return [], "following"
+
+
+def act_follow_show(a):
+    """script follow on / off for one show (on top of the overall switch)"""
+    from follow import core
+    show_dir(a)
+    c = core.load_config()
+    c.setdefault("shows", {})[a["show"]] = bool(a.get("on"))
+    f = FOLLOWER[0]
+    if not a.get("on") and f and f.running and f.folder == inside(a["show"]):
+        f.stop()
+    core.save_config(c)
+    return True, dict(out=("Script follow is on for this show" if a.get("on") else "Script follow is off for this show"),
+                      shows=sorted(k for k, v in c["shows"].items() if v))
+
+
+def act_follow_save(a):
+    from follow import core
+    c = a["config"]
+    c["enabled"] = follow_enabled()
+    c["shows"] = core.load_config().get("shows", {})       # set with the per-show switch, not here
+    if c.get("mode") not in core.MODES or c.get("combine") not in core.COMBINE:
+        return False, "unknown mode"
+    core.save_config(c)
+    f = FOLLOWER[0]
+    if f:
+        f.cfg = core.load_config()
+    return True, dict(out="Saved" + (" (restart following to use the new recognizers)" if f and f.running else ""))
+
+
+def act_follow_start(a):
+    folder = show_dir(a)
+    if a["show"] not in follow_shows()[0]:
+        return False, "Script follow is off for this show: switch it on for this show first (Script follow page)"
+    scenes = plot_io.analyze(folder).get("scenes", [])
+    follower().start(folder, scenes)
+    return True, dict(out="Following", state=follower().state())
+
+
+def act_follow_stop(a):
+    if FOLLOWER[0]:
+        FOLLOWER[0].stop()
+    return True, dict(out="Stopped following")
+
+
+def act_follow_say(a):
+    follower().heard_text("typed", str(a.get("text", "")), bool(a.get("final", True)))
+    return True, dict(out="")
+
+
+def act_follow_set(a):
+    follower().set_pos(int(a["word"]))
+    return True, dict(out="")
+
+
+def act_follow_go(a):
+    f = FOLLOWER[0]
+    if not (f and f.running):
+        return True, dict(out="")
+    return True, dict(out="", result=f.operator_go(a.get("kind", "GO"), str(a.get("num", ""))))
+
+
+def act_follow_anchor(a):
+    f = follower()
+    if not f.script:
+        return False, "start following first"
+    w = a.get("word")
+    f.anchor_set(a["kind"], str(a["num"]), None if w is None else int(w), a.get("label", ""))
+    return True, dict(out="Saved where the cue goes", anchors=f.anchors)
+
+
+def act_follow_script(a):
+    """put a script (.txt / .docx) in the show's script folder; an older one moves to script/old"""
+    folder = show_dir(a)
+    name = os.path.basename(a.get("name", "")).strip()
+    if not name.lower().endswith((".txt", ".docx")) or name.startswith((".", "~$")):
+        return False, "a script has to be a .txt or a Word .docx file"
+    data = base64.b64decode(a.get("data", ""))
+    if len(data) > MAX_UPLOAD:
+        return False, "that file is too big"
+    d = os.path.join(folder, "script")
+    os.makedirs(os.path.join(d, "old"), exist_ok=True)
+    for n in os.listdir(d):
+        if n.lower().endswith((".txt", ".docx")):
+            shutil.move(os.path.join(d, n), os.path.join(d, "old", f"{time.strftime('%Y-%m-%d %H%M%S')} {n}"))
+    with open(os.path.join(d, name), "wb") as f:
+        f.write(data)
+    return True, dict(out=f"Saved the script ({name})")
+
+
+def follow_script_view(folder):
+    from follow import core, script as fscript
+    s = fscript.load(folder)
+    if not s:
+        return dict(missing=True)
+    f = FOLLOWER[0]
+    if f and f.running and f.folder == folder:
+        anchors = f.anchors
+    else:
+        anchors = core.place_anchors(folder, s, plot_io.analyze(folder).get("scenes", []))
+    return dict(s.to_json(), anchors=anchors)
+
+
 ACTIONS = dict(new_show=act_new_show, plot_save=act_plot_save, settings_save=act_settings_save,
                settings_text=act_settings_text, sheets=act_sheets, build=act_build, run_all=act_run_all,
                inspect=act_inspect, example=act_example, open=act_open, upload=act_upload, draft=act_draft,
                restore=act_restore, prefs=act_prefs, quick_edit=act_quick_edit, quick_undo=act_quick_undo,
-               quick_snapshot=act_quick_snapshot, notes_save=act_notes_save, cues_preview=act_cues_preview,
-               cues_apply=act_cues_apply)
+               quick_snapshot=act_quick_snapshot, quick_byhand=act_quick_byhand, quick_version=act_quick_version, notes_save=act_notes_save, cues_preview=act_cues_preview,
+               cues_apply=act_cues_apply, live_save=act_live_save, live_event=act_live_event, live_test=act_live_test,
+               live_learn=act_live_learn, follow_enable=act_follow_enable, follow_save=act_follow_save,
+               follow_start=act_follow_start, follow_stop=act_follow_stop, follow_say=act_follow_say, follow_set=act_follow_set,
+               follow_go=act_follow_go, follow_anchor=act_follow_anchor, follow_script=act_follow_script,
+               follow_show=act_follow_show)
 
 DOCS = {"Start here": "README.md", "The app": "docs/APP.md", "PLOT INPUT": "docs/PLOT_INPUT.md", "Settings": "docs/SETTINGS.md",
-        "SHOW sheet": "docs/SHOW_SHEET.md", "Board scenes": "docs/BOARD.md", "How it works": "docs/HOW_IT_WORKS.md"}
+        "SHOW sheet": "docs/SHOW_SHEET.md", "Board scenes": "docs/BOARD.md", "MIDI & OSC": "docs/LIVE.md", "Script follow": "docs/FOLLOW.md", "How it works": "docs/HOW_IT_WORKS.md"}
 STATIC = {"/app.js": "application/javascript", "/editor.js": "application/javascript",
-          "/settings.js": "application/javascript", "/run.js": "application/javascript", "/print.js": "application/javascript", "/quick.js": "application/javascript", "/notes.js": "application/javascript", "/runsheet.js": "application/javascript", "/cues.js": "application/javascript",
+          "/settings.js": "application/javascript", "/run.js": "application/javascript", "/print.js": "application/javascript", "/quick.js": "application/javascript", "/notes.js": "application/javascript", "/runsheet.js": "application/javascript", "/cues.js": "application/javascript", "/live.js": "application/javascript", "/showopts.js": "application/javascript", "/follow.js": "application/javascript",
           "/app.css": "text/css"}
 
 
@@ -489,7 +751,7 @@ def get(path, q):
     if path == "/api/dash":
         folder = show_dir(q)
         b = quick.status(folder)
-        board = {k: b.get(k) for k in ("snapshot", "major", "minor", "tip", "scene_file")}
+        board = {k: b.get(k) for k in ("snapshot", "major", "minor", "tip", "scene_file", "history", "current_version")}
         return dict(analysis=plot_io.analyze(folder), files=files(folder), board=board)
     if path == "/api/files":
         return files(show_dir(q))
@@ -517,6 +779,21 @@ def get(path, q):
         d["board_files"] = sorted(os.path.relpath(x, folder) for x in found
                                   if "reference files" not in x and os.sep + "output" + os.sep not in x)
         return d
+    if path == "/api/live/state":
+        return hub().state()
+    if path == "/api/follow/config":
+        from follow import core
+        c = core.load_config()
+        return dict(config=c, kinds=core.kinds(), available=core.availability(c), enabled=c["enabled"],
+                    combine=core.COMBINE, slots=core.SLOTS, modes=core.MODES)
+    if path == "/api/follow/devices":
+        from follow import audio
+        return dict(devices=audio.devices())
+    if path == "/api/follow/state":
+        f = FOLLOWER[0]
+        return f.state() if f else dict(running=False)
+    if path == "/api/follow/script":
+        return follow_script_view(show_dir(q))
     if path == "/api/notes":
         return dict(notes=notes_raw(show_dir(q)))
     if path == "/api/quick":
@@ -548,11 +825,73 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return True
 
+    def live_stream(self, u):
+        """what the MIDI / OSC hub does, pushed to the page as it happens (server-sent events)"""
+        if parse_qs(u.query).get("t", [""])[0] != TOKEN:
+            return self.send(403, "")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        q = hub().listen()
+        try:
+            while True:
+                try:
+                    msg = q.get(timeout=15)
+                    self.wfile.write(f"data: {json.dumps(msg)}\n\n".encode())
+                except Exception as e:
+                    if not isinstance(e, __import__("queue").Empty):
+                        raise
+                    self.wfile.write(b": still here\n\n")
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        finally:
+            hub().unlisten(q)
+
+    def follow_stream(self, u):
+        """what the script follower does, pushed to the page (server-sent events)"""
+        if parse_qs(u.query).get("t", [""])[0] != TOKEN or not follow_enabled():
+            return self.send(403, "")
+        import queue
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        q = queue.Queue()
+        with FOLLOW_LOCK:
+            FOLLOW_LISTENERS.append(q)
+        try:
+            while True:
+                try:
+                    msg = q.get(timeout=15)
+                    self.wfile.write(f"data: {json.dumps(msg)}\n\n".encode())
+                except queue.Empty:
+                    self.wfile.write(b": still here\n\n")
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        finally:
+            with FOLLOW_LOCK:
+                FOLLOW_LISTENERS.remove(q)
+
     def do_GET(self):
         u = urlparse(self.path)
+        if u.path == "/api/live/stream":
+            return self.live_stream(u)
+        if u.path == "/api/follow/stream":
+            return self.follow_stream(u)
         if u.path == "/":
             with open(os.path.join(APP, "index.html"), encoding="utf-8") as f:
-                return self.send(200, f.read().replace("__TOKEN__", TOKEN), "text/html")
+                page = f.read().replace("__TOKEN__", TOKEN)
+            # script follow's page code is only loaded when it's switched on
+            if follow_enabled():
+                shows, link = follow_shows()
+                page = page.replace("<!--FOLLOW-->", f"<script>var FOLLOW_SHOWS = {json.dumps(shows)}; var FOLLOW_LINK = {json.dumps(link)};</script>"
+                                                     '<script src="follow.js"></script>')
+            else:
+                page = page.replace("<!--FOLLOW-->", "")
+            return self.send(200, page, "text/html")
         if u.path.startswith("/docs/images/"):      # screenshots in the help pages
             p = os.path.join(HERE, "docs", "images", os.path.basename(u.path))
             if p.endswith(".png") and os.path.exists(p):
@@ -637,6 +976,8 @@ def watch(srv):
                         CLOSED_AT[0] = now
             done = EVER[0] and not PAGES and CLOSED_AT[0] is not None and now - CLOSED_AT[0] > GRACE
         if done:
+            if FOLLOWER[0]:
+                FOLLOWER[0].stop()
             print("\nThe app's page was closed, so the app stopped. To start it again, double-click Mic Plot Tools.command "
                   "(or run python3 gui.py).", flush=True)
             srv.shutdown()
@@ -662,9 +1003,13 @@ def main():
     if "--keep-running" not in sys.argv:
         threading.Thread(target=watch, args=(srv,), daemon=True).start()
     try:
+        threading.Thread(target=hub, daemon=True).start()     # open the MIDI / OSC connections, if any are set up
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        if FOLLOWER[0]:
+            FOLLOWER[0].stop()             # stops the audio input and the recognizers
 
 
 if __name__ == "__main__":

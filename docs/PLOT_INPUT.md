@@ -24,6 +24,11 @@ One row per scene, in show order. Row 1 is the header. Column order doesn't matt
 | `notes` | Anything else about the scene, one per line. A note with a `?` also goes to Questions. |
 | `ch1`, `ch2` … | One column per **board** channel. `ch17 (mic 16)` means mic pack 16 is on board channel 17. A channel with no column is never touched. |
 
+### Page numbers
+- **GO cues:** the `page` column is the page of the scene's GO cue. It shows in the run sheets' Pg column, in Show mode and in the cue lists.
+- **Sound / projection (and other typed) cues:** end the cue with its page: `SQ12: Thunder (2.41)` (act.page), `(p41)` or `(41)`. The app shows it as a page tag and in the cue lists' Page column. Imported cue sheets are written this way.
+- **Mic cues inside a scene** (a mid-scene change, a line, a solo): add `| page: 43` to the mic cell.
+
 ### Cues
 A cue line is a **type** when it starts with one of these: `SQ`, `PQ`, `LQ`, `FADE`, `BAND`. For example `SQ12: …`, `LQ 44: …`, `FADE: …`. The types are listed in the `CUE_TYPES` setting.
 
@@ -75,6 +80,7 @@ Notes on a mic cell go after `|`, each starting with its kind:
 | `early shows:` | different in the first shows. Gets a † flag; re-store that scene by hand later. |
 | `question:` | listed under Questions |
 | `when:` | when a mid-scene change happens (`ON-OFF`, `OFF-ON` …), e.g. `when: off after her verse` |
+| `page:` | the script page of that mic's cue: a mid-scene change, a line or a solo, e.g. `page: 43`. Shown as (p43) / a page tag. |
 | `note:` | anything else |
 
 ## Notes tab

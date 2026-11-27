@@ -7,6 +7,8 @@ app_prefs.json
 # made when the example is rebuilt or edited in the app
 examples/*/backups/
 examples/*/output/board snapshot/
+examples/*/output/scene history/
+examples/*/output/old versions/
 examples/*/show_settings (hand-written).py
 
 # test files saved from a real console (they can hold a show's names)
@@ -20,3 +22,17 @@ __pycache__/
 *.pyc
 *.checking
 *.saving.xlsx
+
+# MIDI / OSC connections (your rig's addresses and ports)
+connections.json
+connections.json.tmp
+
+# script follow: your recognizers and servers, and the speech helper built on this Mac
+follow.json
+follow.json.tmp
+follow/bin/
+follow/.venv/
+follow/models/
+
+# images for your own portfolio (the repo's screenshots are in docs/images)
+portfolio/

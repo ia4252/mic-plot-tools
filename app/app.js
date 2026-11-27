@@ -14,7 +14,9 @@ async function api(path, body) {
   try {
     const r = await fetch(path, body === undefined ? {headers: {"X-Token": TOKEN}} :
       {method: "POST", headers: {"X-Token": TOKEN, "Content-Type": "application/json"}, body: JSON.stringify(body)});
-    return await r.json();
+    const j = await r.json();
+    if (j && j.analysis && j.analysis.settings && typeof applyShowColors === "function") applyShowColors(j.analysis.settings);   // the show's own colors
+    return j;
   } catch (e) {
     return {ok: false, out: "The app isn't responding. Is its Terminal window still open? (Start it again with Mic Plot Tools.command.)"};
   }
@@ -146,6 +148,8 @@ function route() {
   const g = ++S.gen;
   S.savers = {};
   let m;
+  if (h !== "/live" && typeof leaveLivePage === "function") leaveLivePage();
+  if (!/^\/(run|sheet)\//.test(h) && typeof followDetach === "function") followDetach();
   if (!/^\/(run|sheet)\//.test(h)) {
     if (document.body.classList.contains("sheetmode")) leaveSheetMode();
     if (document.body.classList.contains("refmode")) leaveRefMode();
@@ -160,6 +164,8 @@ function route() {
   side();
   if (S.show) return showPage(g);
   if (h === "/new") return wizard();
+  if (h === "/live") return livePage(g);
+  if (h === "/follow") return typeof followPage === "function" ? followPage(g) : followOffPage();
   if ((m = h.match(/^\/help\/(.+)$/))) return docPage(m[1], g);
   return home();
 }
@@ -175,8 +181,11 @@ function side() {
     ${shows.map(s => `<a class="item ${S.show === s.path ? "on" : ""}" href="${showLink(s.path)}">${esc(s.name)}</a>`).join("")}
     <a class="item new ${h === "/new" ? "on" : ""}" href="#/new">+ New show</a>
     ${ex ? `<h4>Example</h4><a class="item ${S.show === ex.path ? "on" : ""}" href="${showLink(ex.path)}">${esc(ex.name)} <small>made up</small></a>` : ""}
+    <h4>Live</h4>
+    <a class="item ${h === "/live" ? "on" : ""}" href="#/live">MIDI & OSC</a>
+    <a class="item ${h === "/follow" ? "on" : ""}" href="#/follow">Script follow ${typeof followPage === "function" ? "" : "<small>off</small>"}</a>
     <h4>Help</h4>
-    ${["Start here", "The app", "PLOT INPUT", "Settings", "SHOW sheet", "Board scenes", "How it works"].map(d =>
+    ${["Start here", "The app", "PLOT INPUT", "Settings", "SHOW sheet", "Board scenes", "MIDI & OSC", "Script follow", "How it works"].map(d =>
       `<a class="item ${h === "/help/" + d ? "on" : ""}" href="#/help/${encodeURIComponent(d)}">${esc(d)}</a>`).join("")}
     <h4>Look</h4>
     <div class="row" style="padding:0 8px">${["auto", "light", "dark"].map(t =>
@@ -249,8 +258,8 @@ async function refreshTop() {
   else if (!st.script) pills.push(`<span class="pill warn">sheets not made yet</span>`);
   else pills.push(st.sheets_stale ? `<span class="pill warn" title="the plot or settings changed after the sheets were made">sheets out of date</span>`
     : `<span class="pill ok">sheets up to date</span>`);
-  if (st.script) pills.push(!st.scenes ? `<span class="pill warn">no board scenes yet</span>` : st.scenes_stale ?
-    `<span class="pill warn" title="the sheets were made again after the board scenes">board scenes out of date</span>` : `<span class="pill ok">board scenes up to date</span>`);
+  if (st.script) pills.push(!st.scenes ? `<span class="pill warn">no scene file yet</span>` : st.scenes_stale ?
+    `<span class="pill warn" title="the sheets were made again after the board scenes">scene file out of date</span>` : `<span class="pill ok" title="the scene file matches the plot. Whether the console has it: Dashboard › On the board">scene file up to date</span>`);
   if (f.excel_open) pills.push(`<span class="pill warn" title="Close it and open it again after a run to see the new version">Excel has a file open</span>`);
   p.innerHTML = pills.join("");
 }
@@ -353,7 +362,7 @@ const PANEL_RENDER = {
   steps(el, a, f) {
     const st = f.status || {};
     const nProb = (a.problems || []).filter(p => p.level === "warn").length + (a.ok ? 0 : 1);
-    const sheetState = !st.script ? ["", "Not made yet"] : st.sheets_stale ? ["warn", "Out of date: the plot or settings changed since"] : ["ok", "Up to date"];
+    const sheetState = !st.script ? ["", "Not made yet"] : st.sheets_stale ? ["warn", "Out of date: the plot or settings changed since"] : ["ok", "File up to date <span class=\"muted small\">(matches the plot; the board is step 4)</span>"];
     const sceneState = !st.scenes ? ["", "Not made yet"] : st.scenes_stale ? ["warn", "Out of date: the sheets changed since"] : ["ok", "Up to date"];
     const o = buildOpts();
     $("[data-body]", el).innerHTML = `<div class="steps">
@@ -367,7 +376,7 @@ const PANEL_RENDER = {
         <div class="acts"><button class="btn small primary" id="mk">Make the sheets</button>
           ${f.show ? `<button class="btn small" data-o="${esc(f.show.path)}">Open SHOW</button>` : ""}
           ${f.script ? `<button class="btn small" data-o="${esc(f.script.path)}">Open SCRIPT INPUT</button>` : ""}</div></div>
-      <div class="step ${sceneState[0]}"><div class="h"><span class="n">3</span>Board scenes</div>
+      <div class="step ${sceneState[0]}"><div class="h"><span class="n">3</span>Scene file</div>
         <div class="st">${sceneState[1]}</div><div class="muted small">${st.scenes ? esc(st.scenes_name) + ", made " + ago(st.scenes) : "A .CLF file to load through QL Editor"}${o.base ? " · written into a copy of your show file" : ""}</div>
         <div class="acts"><button class="btn small primary" id="bd">Make the scenes</button>
           ${st.scenes ? `<button class="btn small" data-r="${esc(f.default_out)}">Show in Finder</button>` : ""}
@@ -376,6 +385,8 @@ const PANEL_RENDER = {
       <p class="muted small" style="margin:10px 0 0">Nothing here changes the board. You load the scenes yourself in QL Editor, or follow the steps in Quick changes.</p>`;
     const sb = $("#setboard", el);
     if (sb) sb.onclick = () => boardSnapshotDialog(() => dashboard($("#view"), S.gen));
+    const hb = $("#histboard", el);
+    if (hb) hb.onclick = () => boardHistoryDialog(async () => { await dashboard($("#view"), S.gen); });
     $$("[data-o]", el).forEach(b => b.onclick = () => openFile(b.dataset.o));
     $$("[data-r]", el).forEach(b => b.onclick = () => openFile(b.dataset.r, true));
     $("#mk", el).onclick = async () => {
@@ -455,8 +466,9 @@ const PANEL_RENDER = {
       const list = a.cues.filter(c => !only || c.type === only);
       $("[data-body]", el).innerHTML = `<div class="row" style="margin-bottom:8px">${["", ...types].map(t =>
         `<button class="btn small ${only === t ? "primary" : ""}" data-t="${t}">${t || "All"}${t ? "" : ` ${a.cues.length}`}</button>`).join("")}</div>
-        <div class="scroll"><table class="t">${list.map(c => `<tr class="click" data-j="${c.scene}"><td>${c.scene}</td>
-        <td>${c.type ? `<span class="badge" style="color:${typeColor(c.type)}">${esc(c.type)}</span>` : ""}</td><td>${esc(c.text)}</td></tr>`).join("")}</table></div>`;
+        <div class="scroll"><table class="t"><tr><th>QL</th><th>Page</th><th>Type</th><th>Cue</th></tr>${list.map(c => { const cp = cuePage(c.text);
+        return `<tr class="click" data-j="${c.scene}"><td>${c.scene}</td><td class="muted">${esc(cp.page)}</td>
+        <td>${c.type ? `<span class="badge" style="color:${typeColor(c.type)}">${esc(c.type)}</span>` : ""}</td><td>${esc(cp.text)}</td></tr>`; }).join("")}</table></div>`;
       $$("[data-t]", el).forEach(b => b.onclick = () => { only = b.dataset.t; draw(); });
       $$("[data-j]", el).forEach(tr => tr.onclick = () => jumpTo(+tr.dataset.j));
     };
@@ -493,20 +505,88 @@ const PANEL_RENDER = {
 
 // ------------------------------------------------------------------ what's on the board (snapshot)
 function boardCard() {
-  const b = S.dash?.board || {}, s = b.snapshot;
-  let cls = "", state, sub;
-  if (!s) { state = "Not set"; sub = "Tell the app which scenes are on the board, so it can say what to change by hand."; }
-  else {
-    const when = s.loaded ? `On the board since ${esc(s.loaded)}` : `Snapshot ${ago(s.mtime)}`;
-    sub = `${when}<br>${esc(s.source || "")}${s.shift ? ` (its scenes ${esc(s.scenes)})` : ""}`;
-    if (b.major) { cls = "warn"; state = `${b.major} scene${b.major > 1 ? "s" : ""} to change on the board`; }
-    else if (b.minor) { cls = "ok"; state = `Mics match ✓ <span class="muted small">· ${b.minor} title / comment difference${b.minor > 1 ? "s" : ""} (optional)</span>`; }
-    else { cls = "ok"; state = "Matches the scene file ✓"; }
-  }
-  return `<div class="step ${cls}"><div class="h"><span class="n">4</span>On the board</div>
-    <div class="st">${state}</div><div class="muted small">${sub}</div>
-    <div class="acts">${s ? `<a class="btn small ${b.major ? "primary" : ""}" href="${showLink(S.show, "quick")}">What to do</a>` : ""}
-      <button class="btn small ${s ? "" : "primary"}" id="setboard">${s ? "Update…" : "Set it…"}</button></div></div>`;
+  const b = S.dash?.board || {};
+  return `<div class="step ${boardState(b).cls}"><div class="h"><span class="n">4</span>On the board</div>${boardSummary(b)}
+    <div class="acts">${b.snapshot ? `<a class="btn small ${b.major ? "primary" : ""}" href="${showLink(S.show, "quick")}">What to do</a>` : ""}
+      <button class="btn small ${b.snapshot ? "" : "primary"}" id="setboard">${b.snapshot ? "What I loaded…" : "Set it…"}</button>
+      <button class="btn small" id="histboard" title="Every scene file made, what changed in each, which one is on the board">History…</button></div></div>`;
+}
+function boardState(b) {
+  if (!b.snapshot) return {cls: "", text: "Not set"};
+  if (b.major) return {cls: "warn", text: `${b.major} scene${b.major > 1 ? "s" : ""} still to change on the board`};
+  if (b.minor) return {cls: "ok", text: `Mics match ✓ <span class="muted small">· ${b.minor} title / comment difference${b.minor > 1 ? "s" : ""} (optional)</span>`};
+  return {cls: "ok", text: "Board matches the scene file ✓"};
+}
+// what the app knows about the board, in plain words (dashboard and Quick changes)
+function boardSummary(b) {
+  const s = b.snapshot;
+  if (!s) return `<div class="st">Not set</div><div class="muted small">Tell the app which scene file you last loaded, so it can say what to change by hand.
+    Until you do, it doesn't assume anything is on the board.</div>`;
+  const hist = b.history || [], v = hist.find(e => e.id === s.version);
+  const bh = Object.entries(s.by_hand || {});
+  const isCurrent = s.version && s.version === b.current_version;
+  return `<div class="st">${boardState(b).text}</div><div class="muted small bsum">
+    <div><b>Loaded:</b> ${esc(v ? v.label : s.source || "?")}${v && v.how === "build" ? ` (made ${esc(v.made)})` : ""}, on the board since ${esc(s.loaded || "?")}
+      · ${isCurrent ? "that's the current scene file" : "<b>not</b> the current scene file"}</div>
+    <div><b>Changed by hand since:</b> ${bh.length ? bh.sort((x, y) => x[0] - y[0]).map(([n]) => n).join(", ") : "nothing"}</div>
+    <div><b>Not on the board yet:</b> ${b.major || b.minor ? `${b.major || 0} scene${b.major === 1 ? "" : "s"} with mic changes, ${b.minor || 0} with title / comment only` : "nothing"}</div>
+    <div>Cues, pages and notes are only in the sheets: they never need the board.</div></div>`;
+}
+// every scene file kept: what changed in each, which one is on the board; pick, preview, pin, save a copy
+function boardHistoryDialog(after, get = () => S.dash?.board || {}) {
+  const b = get(), hist = (b.history || []).slice().reverse(), onb = b.snapshot?.version;
+  const mb = n => (n / 1048576).toFixed(1) + " MB";
+  const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const m = modal({title: "Scene file history", wide: true, html: `
+    <p class="muted" style="margin-top:0">Every scene file the app makes is kept here (and every file you said you loaded), squeezed to about a tenth of its size.
+      The last 25 are kept, plus any that went on the board or that you pin (📌). Nothing here touches the board.</p>
+    <table class="et hist"><tr><th>Made</th><th>What</th><th>Changed since the one before</th><th></th></tr>
+    ${hist.map(e => `<tr class="${e.id === onb ? "onb" : ""}"><td class="nowrap">${esc(e.made)}${e.id === b.current_version ? `<div class="pill ok">current file</div>` : ""}${e.id === onb ? `<div class="pill warn">on the board</div>` : ""}</td>
+      <td>${e.how === "loaded" ? "You loaded: " : ""}${esc(e.label)}${e.note ? `<div class="small">${esc(e.note)}</div>` : ""}<div class="muted small">${mb(e.size)}${e.pin ? " · 📌 kept" : ""}</div></td>
+      <td class="small">${esc(e.summary || (hist[hist.length - 1] === e ? "the first one kept" : ""))}${(e.notes || []).length ? `<details><summary class="muted">plot changes in between (${e.notes.length})</summary><ul>${e.notes.map(t => `<li>${esc(t)}</li>`).join("")}</ul></details>` : ""}</td>
+      <td class="nowrap"><button class="btn small" data-hp="${e.id}">Preview</button>
+        <button class="btn small ${e.id === onb ? "" : "primary"}" data-hl="${e.id}" ${e.id === onb ? "disabled" : ""}>This is on the board</button>
+        <button class="btn small" data-hpin="${e.id}" title="${e.pin ? "Let it be deleted when it's old" : "Keep it forever"}">${e.pin ? "Unpin" : "📌"}</button>
+        <button class="btn small" data-hn="${e.id}" title="Add a note">✎</button>
+        <button class="btn small" data-hx="${e.id}" title="Save it as a .CLF (output › old versions) and show it in Finder">Save copy</button></td></tr>`).join("") ||
+      `<tr><td colspan="4" class="muted">Nothing kept yet: make the board scenes once.</td></tr>`}</table>
+    <p class="muted small">Stored: ${mb(hist.reduce((t, e) => t + (e.size || 0), 0))} in the show's output › scene history.</p>`});
+  const el = m.el;
+  const redo = async x => { if (!x.ok) return showOutput("That didn't work", x); m.close(); if (after) await after(x); boardHistoryDialog(after, get); };
+  $$("[data-hl]", el).forEach(btn => btn.onclick = () => {
+    const e = hist.find(x => x.id === btn.dataset.hl);
+    modal({title: "Is this what's on the board?", html: `<p><b>${esc(e.label)}</b>, made ${esc(e.made)}.</p>
+      <p class="muted small">From now on the app compares with this file. Changes you marked as done by hand are cleared (they were on top of the old one).</p>
+      <label class="row">Loaded on the board on <input type="date" class="inp" id="hl-date" value="${ymd(new Date())}"></label>`,
+      buttons: [{label: "Cancel"}, {label: "Yes, this is on the board", primary: true, onClick: async mm => {
+        const x = await post("quick_version", {show: S.show, id: e.id, op: "loaded", loaded: $("#hl-date", mm).value});
+        toast(x.out, x.ok ? "ok" : "bad", 5000); redo(x);
+      }}]});
+  });
+  $$("[data-hpin]", el).forEach(btn => btn.onclick = async () => {
+    const e = hist.find(x => x.id === btn.dataset.hpin);
+    redo(await post("quick_version", {show: S.show, id: e.id, op: "pin", on: !e.pin}));
+  });
+  $$("[data-hn]", el).forEach(btn => btn.onclick = () => {
+    const e = hist.find(x => x.id === btn.dataset.hn);
+    modal({title: "Note", html: `<input class="inp full" id="hn" value="${esc(e.note || "")}" placeholder="e.g. loaded for the Friday show">`,
+      buttons: [{label: "Cancel"}, {label: "Save", primary: true, onClick: async mm => redo(await post("quick_version", {show: S.show, id: e.id, op: "note", text: $("#hn", mm).value}))}]});
+  });
+  $$("[data-hx]", el).forEach(btn => btn.onclick = async () => {
+    const x = await post("quick_version", {show: S.show, id: btn.dataset.hx, op: "export"});
+    if (!x.ok) return showOutput("Not saved", x);
+    toast(x.out, "ok"); openFile(x.path, true);
+  });
+  $$("[data-hp]", el).forEach(btn => btn.onclick = async () => {
+    const e = hist.find(x => x.id === btn.dataset.hp);
+    const bz = busy("Opening it"); const x = await post("quick_version", {show: S.show, id: e.id, op: "preview"}); bz.close();
+    if (!x.ok) return showOutput("Preview", x);
+    modal({title: `${e.label} · made ${e.made}`, wide: true, html: `
+      <p><b>Compared with what's on the board:</b> ${esc(x.vs_board || "nothing on the board set")}</p>
+      <p><b>To get from it to the current scene file:</b> ${esc(x.to_current || "")}</p>
+      <details><summary>Its scenes (${x.scenes.length})</summary><div class="small" style="columns:3">${x.scenes.map(s => `<div><b>${s.n}</b> ${esc(s.title)}</div>`).join("")}</div></details>
+      ${x.steps?.length ? `<details><summary>Steps from it to the current file (${x.steps.length} scenes)</summary>${x.steps.map(s => `<div class="small"><b>${esc(s.head)}</b><ol>${s.steps.map(t => `<li>${esc(t)}</li>`).join("")}</ol></div>`).join("")}</details>` : ""}`});
+  });
 }
 function boardSnapshotDialog(after) {
   let picked = null;
@@ -515,12 +595,14 @@ function boardSnapshotDialog(after) {
   modal({title: "What's on the board?", html: `
     <p class="muted" style="margin-top:0">The app can't read the console, so tell it which scenes you last loaded. It compares the current files with that and lists what to change by hand.</p>
     <div class="choice">
-      <label><input type="radio" name="bs" value="current" checked hidden><b>The current scene file</b><span class="muted small">I just loaded it (or the board matches it).</span></label>
+      <label><input type="radio" name="bs" value="current" checked hidden><b>The current scene file</b><span class="muted small">I loaded it onto the board (or the board matches it).</span></label>
       <label><input type="radio" name="bs" value="file" hidden><b>A file I loaded earlier</b><span class="muted small">Pick the .CLF you loaded, e.g. from your USB stick.</span></label></div>
+    <p class="muted small">Or pick one the app made earlier: <button class="linkbtn" id="bs-hist">scene file history…</button></p>
     <div id="bs-file" hidden style="margin-top:10px"><div class="drop" id="bs-drop">Drop the .CLF here, or click to pick it</div>
       <p class="muted small">If you loaded its scenes at other numbers (e.g. the file's 1–60 into the board's 101–160), the app lines them up.</p></div>
     <label class="row" style="margin-top:12px">Loaded on the board on <input type="date" class="inp" id="bs-date" value="${today()}"></label>`,
     onOpen: m => {
+      $("#bs-hist", m).onclick = () => { MODALS.forEach(c => c()); boardHistoryDialog(after); };
       $$("input[name=bs]", m).forEach(r => r.onchange = () => { $("#bs-file", m).hidden = $("input[name=bs]:checked", m).value !== "file"; });
       dropZone($("#bs-drop", m), ".clf,.CLF", f => {
         picked = f;
@@ -816,7 +898,7 @@ function wizard() {
 // ------------------------------------------------------------------ docs
 const DOC_LINKS = {"docs/PLOT_INPUT.md": "PLOT INPUT", "PLOT_INPUT.md": "PLOT INPUT", "docs/SETTINGS.md": "Settings", "SETTINGS.md": "Settings",
   "docs/SHOW_SHEET.md": "SHOW sheet", "SHOW_SHEET.md": "SHOW sheet", "docs/BOARD.md": "Board scenes", "BOARD.md": "Board scenes",
-  "docs/HOW_IT_WORKS.md": "How it works", "HOW_IT_WORKS.md": "How it works", "README.md": "Start here", "../README.md": "Start here", "docs/APP.md": "The app", "APP.md": "The app"};
+  "docs/HOW_IT_WORKS.md": "How it works", "HOW_IT_WORKS.md": "How it works", "README.md": "Start here", "../README.md": "Start here", "docs/APP.md": "The app", "APP.md": "The app", "docs/LIVE.md": "MIDI & OSC", "LIVE.md": "MIDI & OSC"};
 function md(t) {
   const lines = t.split("\n");
   let h = "", i = 0;
@@ -858,3 +940,19 @@ document.addEventListener("keydown", e => {
   }
 });
 boot().then(applyTheme);
+
+// ------------------------------------------------------------------ script follow, while it's switched off
+// (follow.js isn't even loaded then; this page only offers to switch it on)
+function followOffPage() {
+  $("#main").innerHTML = `<div class="page" style="max-width:760px"><h1 style="font-size:22px;margin:10px 0">Script follow <small class="muted">off</small></h1>
+    <div class="card"><p>Listens to the show (a vocal feed, on this Mac) and follows along in the script: highlights where the actors are,
+    tells you when each GO is due and whether you're late, and only if you choose, moves Show mode or sends the cue.</p>
+    <p class="muted">While it's off, none of it runs or loads: Show mode, the run sheet and MIDI / OSC are exactly as they are now.</p>
+    <button class="btn primary" id="fo-on">Switch script follow on</button>
+    <a class="btn" href="#/help/Script%20follow">Read how it works</a></div></div>`;
+  $("#fo-on").onclick = async () => {
+    const r = await post("follow_enable", {on: true});
+    if (!r.ok) return showOutput("Couldn't switch it on", r);
+    location.reload();
+  };
+}

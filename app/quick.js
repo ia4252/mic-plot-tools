@@ -30,6 +30,10 @@ function drawQuick() {
   v.innerHTML = `<div class="page"><div class="qk">
     <section class="card qleft">
       <h3>Make a change <span class="sub">saved right away; the sheets and scene file are remade</span></h3>
+      <p class="muted small" style="margin:-4px 0 10px">Quick changes and the <b>Mic plot</b> tab edit the same plot, any time. The difference:
+        here each change is saved straight away (with Undo), the sheets and board scenes are remade, and the right side lists what to do
+        <b>on the board by hand</b>. In Mic plot you edit lots at once and Save when you're done. Cues and notes never change the board.
+        In Show mode, <b>✎ Cue / note</b> does the same for the scene you're on.</p>
       <div class="row" style="margin-bottom:10px">
         <button class="btn" id="q-prev" title="Previous scene">◀</button>
         <select class="inp grow" id="q-scene">${r.rows.map(x => `<option value="${x.n}" ${x.n === row.n ? "selected" : ""}>${x.n} · ${esc(x.title)}</option>`).join("")}</select>
@@ -66,15 +70,18 @@ function drawQuick() {
           <p><b>First, tell the app what's on the board.</b> It can't read the console, so it keeps a snapshot of the scene file you last loaded and compares with that.</p>
           <p>Say whether the board has the current scene file, or pick the file you loaded earlier (e.g. from your USB stick).</p>
           <button class="btn primary" id="q-set">Tell it what's on the board…</button></div>` :
-        `<p class="muted small" style="margin-top:0">Compared with what's on the board: ${esc(r.snapshot.source || "snapshot")}${r.snapshot.loaded ? `, loaded ${esc(r.snapshot.loaded)}` : ` (${ago(r.snapshot.mtime)})`}${r.snapshot.shift ? ` · its scenes ${esc(r.snapshot.scenes)}` : ""}.
-          <button class="linkbtn" id="q-set">change</button></p>
+        `${boardSummary(r)}<p class="small" style="margin:4px 0 10px"><button class="linkbtn" id="q-set">what I loaded…</button> · <button class="linkbtn" id="q-hist">scene file history…</button></p>
         ${(() => {
-          const card = s => `<div class="qstep ${s.kind} ${QK.done[s.n + s.head] ? "done" : ""}">
-            <label class="qsh"><input type="checkbox" data-done="${esc(s.n + s.head)}" ${QK.done[s.n + s.head] ? "checked" : ""}> <b>${esc(s.head)}</b></label>
+          const card = s => `<div class="qstep ${s.kind}">
+            <div class="qsh"><b>${esc(s.head)}</b></div>
             <ol>${s.steps.map(t => `<li>${esc(t)}</li>`).join("")}</ol>
-            ${s.minor ? "" : `<button class="btn small" data-noteit="${s.n}" title="Can't do it now? Keep a show note so you remember while running">Not now: note it</button>`}</div>`;
+            <div class="row"><button class="btn small primary" data-byhand="${s.n}" title="You did this on the console: the app counts this scene as on the board now">✓ Done on the board</button>
+            ${s.minor ? "" : `<button class="btn small" data-noteit="${s.n}" title="Can't do it now? Keep a show note so you remember while running">Not now: note it</button>`}</div></div>`;
+          const bh = Object.entries(r.snapshot.by_hand || {}).sort((x, y) => x[0] - y[0]);
           const major = r.steps.filter(s => !s.minor), minor = r.steps.filter(s => s.minor);
-          return (major.length ? major.map(card).join("") : `<p class="ok"><b>${minor.length ? "Mics all match. ✓" : "Nothing to do on the board. ✓"}</b></p>
+          return (bh.length ? `<details class="qminor"><summary>Done on the board by hand (${bh.length})</summary>${bh.map(([n, t]) =>
+              `<div class="row small"><b>QL ${n}</b><span class="muted">${esc(t)}</span><button class="btn small" data-unhand="${n}">Not done after all</button></div>`).join("")}</details>` : "") +
+            (major.length ? major.map(card).join("") : `<p class="ok"><b>${minor.length ? "Mics all match. ✓" : "Nothing to do on the board. ✓"}</b></p>
               <p class="muted small">Sound / projection cue changes don't touch the board, unless a scene gains or loses its first one (then its title's ~ changes).</p>`) +
             (minor.length ? `<details class="qminor"><summary>Optional: titles / comments only (${minor.length} scene${minor.length > 1 ? "s" : ""})</summary>
               <p class="muted small">Only the scene list's text differs (e.g. the ~ for a QLab cue, or the GO cue as the comment). Recalling works the same either way.</p>${minor.map(card).join("")}</details>` : "");
@@ -82,9 +89,9 @@ function drawQuick() {
         ${r.tip ? `<p class="warn small">${esc(r.tip)}</p>` : ""}
         <details class="qhow"><summary>How to do these on the QL5</summary><ul>${r.how_to.map(t => `<li>${esc(t)}</li>`).join("")}</ul></details>
         <div class="row" style="margin-top:12px">
-          <button class="btn primary" id="q-snap" ${r.steps.length ? "" : "disabled"} title="Do this once the board has all the changes">✓ Done on the board</button>
+          <button class="btn" id="q-snap" ${r.steps.length ? "" : "disabled"} title="You loaded the current scene file onto the board (or did every step)">I loaded the current scene file</button>
           <a class="btn" href="#/print/${encodeURIComponent(S.show)}">⎙ Reprint</a></div>`}
-      <h4 class="qh">Changes since the snapshot</h4>
+      <h4 class="qh">Plot changes since it was loaded</h4>
       ${r.log.length ? `<ul class="list">${r.log.map((l, i) => `<li class="small"><span class="muted">${esc(l.time.slice(11))}</span> ${esc(l.text)}
         ${i === r.log.length - 1 && l.backup ? ` <button class="btn small" id="q-undo">Undo</button>` : ""}</li>`).join("")}</ul>` : `<p class="muted small">None yet.</p>`}
     </section></div></div>`;
@@ -135,10 +142,18 @@ function drawQuick() {
   $("#q-add").onclick = () => modal({title: `New scene after QL ${row.n}`, html: `<label>Scene name<input class="inp full" id="qa"></label>
     <p class="muted small">It starts with every mic offstage: set the mics after adding it. If there's a free number after ${row.n} (e.g. from a cut scene) it uses it; otherwise the app asks before moving later scenes.</p>`,
     buttons: [{label: "Cancel"}, {label: "Add", primary: true, onClick: async m => { const t = $("#qa", m).value.trim(); if (!t) return false; qAdd(row.n, t); }}]});
-  $$("[data-done]", v).forEach(c => c.onchange = () => { QK.done[c.dataset.done] = c.checked; qSaveDone(); c.closest(".qstep").classList.toggle("done", c.checked); });
+  const byHand = async (n, done) => {
+    const b = busy("Saving"); const x = await post("quick_byhand", {show: S.show, scenes: [n], done}); b.close();
+    if (!x.ok) return showOutput("Not saved", x);
+    QK.v = x.view; drawQuick(); toast(x.out, "ok");
+  };
+  $$("[data-byhand]", v).forEach(b => b.onclick = () => byHand(+b.dataset.byhand, true));
+  $$("[data-unhand]", v).forEach(b => b.onclick = () => byHand(+b.dataset.unhand, false));
+  const qh = $("#q-hist");
+  if (qh) qh.onclick = () => boardHistoryDialog(async () => { QK.v = await api("/api/quick?" + showQ()); drawQuick(); }, () => QK.v);
   const snap = $("#q-snap");
   if (snap) snap.onclick = async () => {
-    const sure = !r.snapshot || await ask("Is the board done?", "Only do this once every step on this list is done on the console (or you've loaded the new scenes). The app will then treat the current scene file as what's on the board.", "Yes, the board matches");
+    const sure = !r.snapshot || await ask("Did you load the current scene file?", "Only if you loaded it onto the console (or every step on this list is done). The app will then treat the current scene file as what's on the board, from today.", "Yes, it's on the board");
     if (!sure) return;
     const b = busy("Taking the snapshot"); const x = await post("quick_snapshot", {show: S.show}); b.close();
     if (!x.ok) return toast(x.out, "bad");

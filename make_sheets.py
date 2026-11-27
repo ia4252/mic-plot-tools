@@ -44,6 +44,8 @@ def load_settings(path):
     if unknown:
         sys.exit(f"{path}: unknown setting(s) {', '.join(unknown)} - typo? (all settings: default_settings.py)")
     globals().update({k: env[k] for k in SETTING_NAMES})
+    STYLE.update({k: v for k, v in PLOT_COLORS.items() if k in STYLE})       # the show's own cell colors
+    STYLE.update({k: PLOT_COLORS.get("LINE", STYLE["LINE"]) for k in MID})
 
 
 def fit_zoom(ws, zoom, ncols):
@@ -59,9 +61,9 @@ MID_SAYS = {"ON-OFF": "on at the GO, goes OFF during the scene", "OFF-ON": "off 
 STATES = ("ON", "LEAD", "LINE", "OFF", "SWITCH", "OUT") + tuple(MID)
 ON_STATES = ("ON", "LEAD", "LINE", "ON-OFF", "ON-OFF-ON")      # mic on when the scene is recalled
 KINDS = {"solo": "solo", "line": "line", "early shows": "later", "question": "question", "q": "question", "note": "note",
-         "when": "when"}
+         "when": "when", "page": "page", "pg": "page"}
 NOTE_KINDS = {"board": "BOARD", "mic": "MIC", "fix": "FIX LATER", "remind": "REMEMBER", "cue": "CUE"}   # show notes
-STYLE = dict(ON="D9EAD3", OFF="FFF2CC", SWITCH="F4CCDB", LINE="D9D2E9", LEAD="C9DAF8", OUT="FFFFFF",
+STYLE = dict(ON="D9EAD3", OFF="FFF2CC", SWITCH="F4CCCC", LINE="D9D2E9", LEAD="C9DAF8", OUT="FFFFFF",
              **{k: "D9D2E9" for k in MID},
              head="A2C4C9", act="76A5AF", title="D0E0E3", band="F3F3F3")
 fill = lambda h: PatternFill("solid", fgColor=h)
@@ -87,8 +89,21 @@ def cue_parts(cues):
     out = []
     for t in cues:
         col = next((c for k, _, c in CUE_TYPES if k == cue_type(t)), None)
-        out += [("\n" if out else "", None, False), (t, col, bool(col))]
+        out += [("\n" if out else "", None, False), (t.replace(" | ", ": "), col, bool(col))]   # "SQ1: Click (1.41) | taken on" -> "...: taken on"
     return out
+
+
+def merge_qlab(go, extra):
+    """MERGE_QLAB_CUES: the GO cue gets "+ SQ×2, PQ" instead of the QLab cues on their own lines"""
+    if not go:
+        return go + extra
+    counts = {}
+    for t in extra:
+        if cue_type(t) in QLAB_CUES:
+            counts[cue_type(t)] = counts.get(cue_type(t), 0) + 1
+    tag = ", ".join(f"{q}×{k}" if k > 1 else q for q, k in counts.items())
+    first = [f"{go[0]}  (+ {tag})"] if tag else go[:1]
+    return first + go[1:] + [t for t in extra if cue_type(t) not in QLAB_CUES]
 
 
 def cue_type(t):
@@ -489,20 +504,40 @@ def main():
         x["sws"] = [f"Ch{board[i]} {f or '?'} → {a_ or '?'}" for i, (st, a_, ro, f) in enumerate(x["cells"]) if st == "SWITCH"]
         leads = [(f"▲ {who(x, i)}", T["LEAD"]) for i in range(len(board)) if st_of(i) == "LEAD"]
         notes = ([SHARED_NOTE] if x["shared"] else []) + list(x["scene_notes"])
+        # a "page:" note on a mic cell: the script page of that mic's cue (a mid-scene change, a line, a solo)
+        pg = lambda i: "".join(f" (p{t.removeprefix('p').strip()})" for k, t in x["mic"].get(i, []) if k == "page")
+        groups = {}          # mics changing together mid-scene (same state, same "when"): one line
         for i in range(len(board)):
             if st_of(i) in MID:
                 when = "; ".join(t for k, t in x["mic"].get(i, []) if k == "when")
-                leads.append((f"{MID[st_of(i)]} {who(x, i)}: " + (when or MID_SAYS[st_of(i)]), T["LINE"]))
+                groups.setdefault((st_of(i), when or MID_SAYS[st_of(i)], pg(i)), []).append(i)
+        for (st_, when, p_), ix in groups.items():
+            if len(ix) == 1:
+                leads.append((f"{MID[st_]} {who(x, ix[0])}: {when}{p_}", T["LINE"]))
+                continue
+            names = ", ".join(who(x, i) for i in ix)
+            after = sorted((on_now - set(ix)) if st_.startswith("ON") else (on_now | set(ix)))
+            if st_.startswith("ON"):
+                other = "ALL OFF" if not after else "ALL OFF except " + ", ".join(who(x, i) for i in after)
+            else:
+                rest = [i for i in range(len(board)) if i not in after]
+                other = "ALL ON" if not rest else "ALL ON except " + ", ".join(who(x, i) for i in rest)
+            text = {"list": names, "except": other}.get(MID_GROUPS, f"{names} ({other})")
+            leads.append((f"{MID[st_]} {when}: {text}{p_}", T["LINE"]))
         for i, items in sorted(x["mic"].items()):
             for k, t in items:
+                if k == "page":
+                    if st_of(i) not in MID and not any(k2 in ("line", "solo", "when") for k2, _ in items):
+                        notes.append(f"{who(x, i)}: page {t}")
+                    continue
                 if k == "when":
                     if st_of(i) not in MID:
-                        notes.append(f"{who(x, i)}: {t}")
+                        notes.append(f"{who(x, i)}: {t}{pg(i)}")
                     continue
                 if k == "line":
-                    leads.append((f"★ {who(x, i)}: {t}", T["LINE"]))
+                    leads.append((f"★ {who(x, i)}: {t}{pg(i)}", T["LINE"]))
                 elif k == "solo":
-                    leads.append((f"♪ {who(x, i)}: {t}", T["LEAD"]))
+                    leads.append((f"♪ {who(x, i)}: {t}{pg(i)}", T["LEAD"]))
                 elif k == "later":
                     notes.append(f"† {who(x, i)}: {t}")
                 else:
@@ -513,7 +548,8 @@ def main():
             if "?" in t:
                 questions.append(f"Scene {x['scene']} {x['title']}: {t}")
         x["leads"], x["notes"] = leads, notes
-        x["cues"] = [re.sub(r"^Cue( start| is)?\s*:?\s*", "", t) for t in x["cue"]] + x["extra_cues"]
+        go = [re.sub(r"^Cue( start| is)?\s*:?\s*", "", t) for t in x["cue"]]
+        x["cues"] = merge_qlab(go, x["extra_cues"]) if MERGE_QLAB_CUES else go + x["extra_cues"]
         prev_on = on_now
 
     def changes_cols(x):

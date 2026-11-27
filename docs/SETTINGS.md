@@ -86,7 +86,8 @@ RECEIVERS = [((1, 2, 3, 4), "Rack ULXD4Q", ["mic 1", "mic 2", "mic 3", "mic 4"],
 |---|---|---|
 | `RUN_SHEETS` | `["changes", "on now"]` | Which run sheet tabs to make. `"changes"` = Mics UP / Mics DOWN. `"on now"` = every mic that's on, plus who's onstage with the mic off. |
 | `EXCEPT_LISTS` | both `True` | Short form, set separately for each run sheet. When it's shorter, a list is written the other way round, e.g. "ALL ON except Ch9 Sam". |
-| `TEXT_COLOR` | | Name colors: ON green, LEAD blue, LINE purple, SWITCH magenta, DOWN red… |
+| `TEXT_COLOR` | | Name colors: ON green, LEAD blue, LINE purple, SWITCH magenta, DOWN red… Also the outlines of the app's channel strips. |
+| `PLOT_COLORS` | | Cell color of each state (ON, LEAD, LINE, OFF, SWITCH; on / off during a scene uses LINE's), RRGGBB. Used by the SHOW sheet, the PLOT INPUT and the app (mic grid, Show mode, channel strips, print); dark themes use a darker shade of it. |
 
 ## Cues
 | Setting | Default | Meaning |

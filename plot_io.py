@@ -17,7 +17,7 @@ from openpyxl.utils import get_column_letter
 import make_sheets as M
 import settings_io
 
-LOOK = dict(ON="D9EAD3", LEAD="C9DAF8", LINE="D9D2E9", OFF="FFF2CC", SWITCH="F4CCDB", head="A2C4C9",
+LOOK = dict(ON="D9EAD3", LEAD="C9DAF8", LINE="D9D2E9", OFF="FFF2CC", SWITCH="F4CCCC", head="A2C4C9",
             **{"ON-OFF": "D9D2E9", "OFF-ON": "D9D2E9", "ON-OFF-ON": "D9D2E9", "OFF-ON-OFF": "D9D2E9"})
 NOTE_COLS = ["from", "to", "ch", "kind", "note"]          # the Show notes tab
 KNOWN = ["ql", "act", "scene", "page", "cue", "sq", "pq", "lq", "band", "shared", "notes"]
@@ -122,6 +122,13 @@ def write(path, data, expect_mtime=None):
     else:
         wb, bak = openpyxl.Workbook(), None
         wb.active.title = "Plot"
+    look = dict(LOOK)                       # the show's own cell colors (show_settings.py PLOT_COLORS)
+    try:
+        pc = settings_io.run_file(os.path.join(os.path.dirname(path), "show_settings.py")).get("PLOT_COLORS") or {}
+        look.update(pc)
+        look.update({k: pc["LINE"] for k in ("ON-OFF", "OFF-ON", "ON-OFF-ON", "OFF-ON-OFF") if "LINE" in pc})
+    except (ValueError, OSError):
+        pass
     cols = [column(c["head"]) for c in data["columns"]]
     heads = [c["head"] for c in cols]
     if not any(c["kind"] == "scene" for c in cols):
@@ -152,8 +159,8 @@ def write(path, data, expect_mtime=None):
             cell.alignment = wrap
             if c["kind"] == "ch":
                 st = str(vals[k]).strip().split(" ", 1)[0].upper()
-                if st in LOOK:
-                    cell.fill = PatternFill("solid", fgColor=LOOK[st])
+                if st in look:
+                    cell.fill = PatternFill("solid", fgColor=look[st])
     for k, c in enumerate(cols):
         ws.column_dimensions[get_column_letter(k + 1)].width = WIDTH.get(c["kind"], 16)
     ws.freeze_panes = freeze
@@ -310,7 +317,8 @@ def analyze(folder):
                                                  template=st["TEMPLATE_FILE"], receivers=bool(st["RECEIVERS"]),
                                                  key=[list(r) for r in st["BOARD_KEY"]],
                                                  cue_types=[list(r) for r in st["CUE_TYPES"]],
-                                                 qlab=sorted(st["QLAB_CUES"])),
+                                                 qlab=sorted(st["QLAB_CUES"]),
+                                                 colors=dict(st.get("PLOT_COLORS") or {}), text=dict(st.get("TEXT_COLOR") or {})),
                 files=status)
 
 

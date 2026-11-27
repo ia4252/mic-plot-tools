@@ -420,3 +420,165 @@ body.refmode,body.refmode main,.rref{background:var(--bg);color:var(--ink)}
 tr.cuecheck td{background:var(--warn-soft)}
 .docimg{max-width:100%;border:1px solid var(--line);border-radius:8px;margin:6px 0}
 .doc td .docimg{max-width:320px}
+/* print menu: per-sheet settings */
+.psec{border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:13px}
+.psec.off{opacity:.55}
+.psecset{margin-top:6px;padding-top:6px;border-top:1px solid var(--line)}
+.pcols{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:12px}
+.pcols label{display:flex;gap:3px;align-items:center;white-space:nowrap}
+.pvpaper.nohead .phead{display:none}
+.pvpaper .psheet{--pf:inherit}
+
+/* show mode: per-box size buttons (on hover) */
+[data-sz]{position:relative}
+.rsz{position:absolute;top:4px;right:6px;display:none;gap:2px;z-index:5}
+[data-sz]:hover>.rsz{display:inline-flex}
+.rsz button{font-size:11px;line-height:1;padding:3px 6px;border-radius:5px;border:1px solid var(--line2);background:var(--card);color:var(--ink);cursor:pointer}
+.rrail[data-sz]>.rsz{position:sticky;top:4px;float:right}
+/* show mode sheet views: row spacing, clickable column names */
+.rref.rd0 .pt td{padding:1px 6px}.rref.rd1 .pt td{padding:4px 6px}.rref.rd2 .pt td{padding:9px 8px}
+.rref .pt th{cursor:pointer;position:sticky}
+.rref .pt th:hover{color:var(--ink)}
+/* print: a sheet split into parts side by side */
+.psplit{display:grid;gap:0 14px;align-items:start}
+.psplit .pt{width:100%}
+.pgtag{font-size:.72em;font-weight:600;padding:0 5px;border-radius:4px;background:var(--hover);color:var(--mute);margin-left:4px;white-space:nowrap;vertical-align:middle}
+.rrail a .rpg{float:right;font-size:.82em;opacity:.6;margin-left:6px}
+
+/* MIDI & OSC */
+.lvlog{max-height:380px;overflow:auto;font-size:12px}
+.lvrow{padding:2px 0;border-bottom:1px solid var(--line)}
+.lv-in b{color:var(--ok)}.lv-out b{color:var(--acc)}.lv-sys{color:var(--mute)}
+.rslive .rbtn{padding:3px 9px;font-size:12px}
+#lv-conns table.et td .inp,#lv-in table.et td .inp,#lv-out table.et td .inp{width:auto;max-width:100%}
+#lv-conns table.et td .inp.w8,#lv-in table.et td .inp.w8,#lv-out table.et td .inp.w8{width:180px}
+
+/* show mode: highlight colors (⚙), QLab cues, long cells */
+.run{--cur:#2f5bd3;--nxt:#2f9e4f;--prv:#8a8a8a;--qlab:#f08a24}
+.rrail a.on{background:var(--cur)!important;color:#fff}.rrail a.on b{color:#fff}
+.rrail a.nx{box-shadow:inset 4px 0 0 var(--nxt)}.rrail a.pv{box-shadow:inset 4px 0 0 var(--prv)}
+.rst tr.rscur td{background:color-mix(in srgb,var(--cur) 22%,var(--card))!important;box-shadow:inset 0 2px 0 var(--cur),inset 0 -2px 0 var(--cur)}
+.rst tr.rsnext td{background:color-mix(in srgb,var(--nxt) 12%,var(--card))}
+.rst tr.rsprev td{background:color-mix(in srgb,var(--prv) 12%,var(--card))}
+.rst td.rsqlab{box-shadow:inset 6px 0 0 var(--qlab)}
+.rst tr.rscur td.rsqlab{box-shadow:inset 6px 0 0 var(--qlab),inset 0 2px 0 var(--cur),inset 0 -2px 0 var(--cur)}
+.rsq{background:color-mix(in srgb,var(--qlab) 18%,transparent);border-radius:4px;padding:1px 4px;margin:2px 0;font-weight:600}
+.rcue.qlab{border-left:6px solid var(--qlab)!important;background:color-mix(in srgb,var(--qlab) 14%,transparent);border-radius:6px}
+.cuego{font-size:.72em;font-weight:400;opacity:.85}
+div.cuego{display:block}
+.rsc.clamped{overflow:hidden;-webkit-mask-image:linear-gradient(#000 75%,transparent)}
+.rsc.clamped.open{-webkit-mask-image:none}
+.rsmore{display:block;margin-top:2px;font-size:11px;border:0;background:none;color:var(--acc);cursor:pointer;padding:0}
+
+:root{--s-SWITCH:#f4cccc}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--s-SWITCH:#5c2424}}
+:root[data-theme=dark],:root[data-run=dark]{--s-SWITCH:#5c2424}
+:root[data-run=light]{--s-SWITCH:#f4cccc}
+/* "+ SQ×2": QLab cues merged into the GO cue (view setting) */
+.qmerge{display:inline-block;margin-left:6px;padding:0 5px;border-radius:4px;font-weight:700;font-size:.85em;white-space:nowrap;
+  background:color-mix(in srgb,var(--qlab,#f08a24) 25%,transparent);border:1px solid var(--qlab,#f08a24)}
+
+/* ---------- script follow (only used when it's switched on) */
+.fbar{display:flex;align-items:center;gap:10px;padding:6px 12px;margin:6px 0;border-radius:8px;background:rgba(127,127,127,.12);font-size:15px;min-height:36px}
+.fbar>*{flex:none}
+.fdot{display:inline-block;width:12px;height:12px;border-radius:50%;background:#777;flex:none;box-shadow:0 0 0 2px rgba(0,0,0,.15)}
+.fconf{font-size:13px;opacity:.85;white-space:nowrap}
+.fbar .fline{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fnext{font-size:13px;white-space:nowrap;opacity:.85}
+.fdue{display:none;font-weight:600;padding:3px 10px;border-radius:6px}
+.fdue.on{display:inline-block;background:var(--cur,#2f5bd3);color:#fff;animation:fpulse 1s infinite}
+.fdue.on.late{background:#d64545}
+.fdue.on.cue{background:var(--qlab,#f08a24);animation:none}
+@keyframes fpulse{50%{opacity:.6}}
+.fmode{font-size:12px;opacity:.7}
+.fscript .fsbody{flex:1;overflow:auto;padding:18px 28px;font-size:calc(19px * var(--fz,1));line-height:1.5}
+.fscript{display:flex;flex-direction:column;height:100vh}
+.fscript .fbar{margin:6px 12px}
+.fql{font-size:15px}
+.fl{margin:4px 0;padding:3px 8px;border-left:4px solid transparent;border-radius:4px}
+.fl.cur{border-left-color:var(--cur,#2f5bd3);background:rgba(47,91,211,.12)}
+.fl.sung .ft{font-style:italic}
+.fl.sung::before{content:"♪ ";opacity:.6}
+.fwho{font-weight:700;margin-right:8px;font-size:.8em;letter-spacing:.03em;text-transform:uppercase;opacity:.75}
+.fw{cursor:pointer;border-radius:3px}
+.fw:hover{outline:1px dashed rgba(127,127,127,.6)}
+.fw.said{color:var(--cur,#2f5bd3)}
+.fw.maybe{background:rgba(47,158,79,.18)}
+.fw.now{background:var(--cur,#2f5bd3);color:#fff;padding:0 2px}
+.fpg{font-size:.7em;opacity:.55;margin:14px 0 2px;text-align:right}
+.fhd{font-weight:700;margin:16px 0 6px;font-size:.9em;letter-spacing:.04em}
+.fdir{font-style:italic;opacity:.6;font-size:.85em;margin:3px 0 3px 30px}
+.fanc{display:inline-block;font-size:.62em;font-weight:700;padding:0 6px;margin:0 4px;border-radius:9px;background:var(--qlab,#f08a24);color:#fff;vertical-align:middle;font-style:normal}
+.fanc.go{background:#2f9e4f}
+.froll{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;justify-content:center;min-height:100%}
+.froll .fl.past,.fkara .fl.past{opacity:.5;font-size:.8em}
+.froll .fl.ahead{opacity:.75;font-size:.9em}
+.froll .fl.big{font-size:1.45em;margin:12px 0}
+.fkara{max-width:1200px;margin:0 auto;display:flex;flex-direction:column;justify-content:center;min-height:100%;text-align:center}
+.fkara .fl{border:none;background:none}
+.fkara .fl.big{font-size:2.3em;line-height:1.35;margin:18px 0}
+.fkara .fl.big .fw{color:inherit;opacity:.45;transition:opacity .15s,color .15s}
+.fkara .fl.big .fw.said{opacity:1;color:var(--cur,#2f5bd3)}
+.fkara .fl.big .fw.now{background:none;color:var(--cur,#2f5bd3);text-decoration:underline}
+.fkara .fl.ahead{opacity:.6;font-size:1.05em}
+.fseng{display:flex;gap:8px;flex-wrap:wrap;padding:6px 12px;border-top:1px solid rgba(127,127,127,.25);max-height:30vh;overflow:auto}
+.feng{flex:1 1 260px;font-size:13px;padding:6px 8px;border-radius:6px;background:rgba(127,127,127,.1)}
+.flast{font-family:ui-monospace,monospace;font-size:12px;opacity:.75;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fset .card{margin-bottom:14px}
+.fset .card .row{margin:5px 0}
+.frad{gap:8px}
+.fengs td{vertical-align:top}
+.fmaster{gap:6px;padding:6px 10px;border-radius:8px;background:rgba(47,158,79,.15)}
+.fengs select{min-width:140px}
+.bsum div{margin:2px 0}
+.hist td{vertical-align:top}
+.hist tr.onb{background:rgba(224,161,0,.12)}
+.hist .pill{display:inline-block;margin-top:3px}
+.nowrap{white-space:nowrap}
+
+/* channel strip: mics up / down / on as every channel in the plot's colors */
+.cstrip{display:inline-flex;flex-wrap:wrap;gap:2px;vertical-align:middle;line-height:1;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.cs{display:inline-block;min-width:1.75em;height:1.55em;line-height:1.4em;text-align:center;font-style:normal;font-size:.8em;font-weight:700;
+  border-radius:3px;color:var(--s-ink);border:1.5px solid rgba(127,127,127,.35);box-sizing:border-box}
+.cs.st-ON{border-color:#6aa84f}.cs.st-LEAD{border-color:#3c78d8}.cs.st-LINE,.cs.st-ON-OFF,.cs.st-OFF-ON,.cs.st-ON-OFF-ON,.cs.st-OFF-ON-OFF{border-color:#8e7cc3}
+.cs.st-OFF{border-color:#d6a700}.cs.st-SWITCH{border-color:#cc4125}
+.cs.cs-dim{background:transparent;opacity:.35;font-weight:400}
+.cs.cs-dn{background:#e06464;color:#fff;border-color:#b00020}
+.cs.st-OUT{background:transparent}
+.cs.cs-up{box-shadow:inset 0 3px 0 #1e7b34}
+.rblock .cstrip .cs{font-size:1.05em}
+.prun .cstrip{display:inline-grid;grid-template-columns:repeat(var(--pr),auto)}
+.prun .cs{font-size:.75em}
+.cs{position:relative}
+.cso{position:absolute;top:-.55em;right:-.45em;font-size:.72em;line-height:1.15em;min-width:1.15em;padding:0 1px;border-radius:.6em;background:#7030a0;color:#fff;font-weight:700;text-align:center}
+.cstrip{padding-top:.35em}
+.csw{margin-top:3px}
+
+/* each state's cell color comes from the show's settings (--pc-*, set by applyShowColors); dark themes use a darker
+   shade of the same color. These come last so they win over the fixed colors above. */
+:root{--s-ON:var(--pc-ON,#d9ead3);--s-LEAD:var(--pc-LEAD,#c9daf8);--s-LINE:var(--pc-LINE,#d9d2e9);--s-OFF:var(--pc-OFF,#fff2cc);--s-SWITCH:var(--pc-SWITCH,#f4cccc)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+  --s-ON:color-mix(in srgb,var(--pc-ON,#d9ead3) 30%,#121212);--s-LEAD:color-mix(in srgb,var(--pc-LEAD,#c9daf8) 30%,#121212);
+  --s-LINE:color-mix(in srgb,var(--pc-LINE,#d9d2e9) 30%,#121212);--s-OFF:color-mix(in srgb,var(--pc-OFF,#fff2cc) 30%,#121212);
+  --s-SWITCH:color-mix(in srgb,var(--pc-SWITCH,#f4cccc) 30%,#121212)}}
+:root[data-theme=dark],:root[data-run=dark]{
+  --s-ON:color-mix(in srgb,var(--pc-ON,#d9ead3) 30%,#121212);--s-LEAD:color-mix(in srgb,var(--pc-LEAD,#c9daf8) 30%,#121212);
+  --s-LINE:color-mix(in srgb,var(--pc-LINE,#d9d2e9) 30%,#121212);--s-OFF:color-mix(in srgb,var(--pc-OFF,#fff2cc) 30%,#121212);
+  --s-SWITCH:color-mix(in srgb,var(--pc-SWITCH,#f4cccc) 30%,#121212)}
+:root[data-run=light]{--s-ON:var(--pc-ON,#d9ead3);--s-LEAD:var(--pc-LEAD,#c9daf8);--s-LINE:var(--pc-LINE,#d9d2e9);--s-OFF:var(--pc-OFF,#fff2cc);--s-SWITCH:var(--pc-SWITCH,#f4cccc)}
+/* the strips: outlines in the run sheet text colors, "going down" in its color */
+.cs.st-ON{border-color:var(--tc-ON,#6aa84f)}.cs.st-LEAD{border-color:var(--tc-LEAD,#3c78d8)}
+.cs.st-LINE,.cs.st-ON-OFF,.cs.st-OFF-ON,.cs.st-ON-OFF-ON,.cs.st-OFF-ON-OFF{border-color:var(--tc-LINE,#8e7cc3)}
+.cs.st-OFF{border-color:var(--tc-OFF,#d6a700)}.cs.st-SWITCH{border-color:var(--tc-SWITCH,#cc4125)}
+.cs.cs-dn{background:var(--tc-DOWN,#b00020);border-color:var(--tc-DOWN,#b00020);color:#fff}
+.cso{background:var(--tc-LINE,#7030a0)}
+/* strips: mics that change during the scene, and "what happens" colors for the leads strip */
+.cs.cs-gon{background:#c8f5d2;border:1.5px dashed #12a150;color:#0b5d2a}
+.cs.cs-goff{background:#ffd3d3;border:1.5px dashed #d0312d;color:#8a1414}
+.cs.cs-gboth{background:linear-gradient(135deg,#c8f5d2 50%,#ffd3d3 50%);border:1.5px dashed #b07a00;color:#333}
+.cs.cs-gray{background:#e3e3e3;border-color:#9a9a9a;color:#333}
+.modal .cs{font-size:.85em;padding:0 3px}
+.cs.cs-gon-b{border:2px dashed #12a150}.cs.cs-goff-b{border:2px dashed #d0312d}.cs.cs-gboth-b{border:2px dashed #b07a00}
+/* script follow on dark: said words a lighter shade of the highlight color, so they read on black */
+:root[data-run=dark] .fw.said,:root[data-run=dark] .fkara .fl.big .fw.said,:root[data-run=dark] .fkara .fl.big .fw.now{color:color-mix(in srgb,var(--cur,#2f5bd3) 55%,#fff)}
+:root[data-run=dark] .fw.now{background:color-mix(in srgb,var(--cur,#2f5bd3) 80%,#fff);color:#fff}

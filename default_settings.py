@@ -39,7 +39,7 @@ BOARD_KEY = [("LEAD", "^Name", "Blue", "on", "lead/solo: main singer/talker (bol
              ("LINE", "*Name", "Purple", "on", "one line only"),
              ("ON", "Name", "Green", "on", "mic on"),
              ("OFF", "Name", "Yellow", "off", "onstage, mic off"),
-             ("SWITCH", ">Name", "Magenta", "off", "mic pack moving: name = who gets it next"),
+             ("SWITCH", ">Name", "Red", "off", "mic pack moving: name = who gets it next"),
              ("OUT", "Name", "Off", "off", "offstage (dark color)"),
              ("ON-OFF", "-Name", "Purple", "on", "starts on, goes OFF during the scene"),
              ("OFF-ON", "+Name", "Purple", "off", "starts off, goes ON during the scene"),
@@ -65,7 +65,17 @@ RUN_SHEETS = ["changes", "on now"]
 #   changes: "ALL ON except Ch9 Sam" / "ALL OFF except Ch2 Ana" instead of listing every mic going up / down
 #   on now:  "ALL ON except Ch9 Sam (↑ 14 just up)" and "ALL OTHERS OFF (↓ 14 just down)" next to a short ON list
 EXCEPT_LISTS = {"changes": True, "on now": True}
-TEXT_COLOR = dict(ON="1E7B34", LEAD="1F4FBF", LINE="7030A0", SWITCH="9C2A74", DOWN="B00020", OFF="8A6D00",
+# Several mics changing together mid-scene (same state and same "when"), e.g. everyone going off at once:
+#   "list" = "↘ mics go off: Ch1 Ana, Ch2 Ben ..."   "except" = "↘ mics go off: ALL OFF except Ch3 Cara"   "both" = the list, then the other way in ( )
+MID_GROUPS = "both"
+# Sound / projection (QLab) cues in the run sheets' GO cue column: False = each on its own line;
+# True = not listed, the GO cue gets a tag instead: "+ SQ", "+ SQ×2, PQ" (they happen around / during it).
+# Scenes with no GO cue still list them. The PLOT INPUT and the Cues tab always keep every cue.
+MERGE_QLAB_CUES = False
+# Cell colors of each state in the sheets (SHOW sheet, PLOT INPUT) and in the app (mic grid, Show mode, the
+# channel strips). On / off / switch during the scene use LINE's color.
+PLOT_COLORS = dict(ON="D9EAD3", LEAD="C9DAF8", LINE="D9D2E9", OFF="FFF2CC", SWITCH="F4CCCC")
+TEXT_COLOR = dict(ON="1E7B34", LEAD="1F4FBF", LINE="7030A0", SWITCH="C0392B", DOWN="B00020", OFF="8A6D00",
                   other="777777")
 
 # ------------------------------------------------------------------ cues

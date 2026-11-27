@@ -13,7 +13,7 @@ const SECTIONS = [["basics", "Show basics"], ["titles", "Board titles"], ["look"
   ["run", "Run sheets"], ["cues", "Cues"], ["layout", "Screen & layout"], ["file", "Settings file"]];
 const SECTION_OF = {OUTPUT_NAME: "basics", FIRST_SCENE: "basics", TEMPLATE_FILE: "basics", TEMPLATE_SCENE: "basics",
   TITLE_SHORTEN: "titles", TITLE_MARKS: "titles", SHARED_NOTE: "titles", BOARD_KEY: "look", RECEIVERS: "mics", OTHER_CHANNELS: "mics",
-  CAST_LAYOUT: "mics", RUN_SHEETS: "run", EXCEPT_LISTS: "run", TEXT_COLOR: "run", CUE_TYPES: "cues", OFF_BOARD_CUES: "cues",
+  CAST_LAYOUT: "mics", RUN_SHEETS: "run", EXCEPT_LISTS: "run", TEXT_COLOR: "run", PLOT_COLORS: "run", CUE_TYPES: "cues", OFF_BOARD_CUES: "cues",
   QLAB_CUES: "cues", QLAB_FILL: "cues", SCREEN_WIDTH: "layout", LAYOUT: "layout"};
 
 async function settingsPage(v, g) {
@@ -290,7 +290,10 @@ const SECTION_RENDER = {
       field("EXCEPT_LISTS", "Short form", "When it's the shorter list, write it the other way round: “ALL ON except Ch9 Sam” instead of listing every mic.",
         `<label class="row">${inp("EXCEPT_LISTS.changes", "bool")} on the Changes run sheet</label><label class="row">${inp("EXCEPT_LISTS.on now", "bool")} on the On now run sheet</label>`) +
       field("TEXT_COLOR", "Text colors in the run sheets", "", `<div class="row" style="gap:16px">${Object.keys(SET.v.TEXT_COLOR).map(k =>
-        `<label class="row" style="gap:6px"><b class="small">${{DOWN: "going down", other: "other"}[k] || k}</b>${inp("TEXT_COLOR." + k, "color")}</label>`).join("")}</div>`);
+        `<label class="row" style="gap:6px"><b class="small">${{DOWN: "going down", other: "other"}[k] || k}</b>${inp("TEXT_COLOR." + k, "color")}</label>`).join("")}</div>` +
+      field("PLOT_COLORS", "Cell colors of each state", "The SHOW sheet, the PLOT INPUT and the app (mic grid, Show mode, the channel strips) all use these. On / off during the scene uses LINE's.",
+        `<div class="row" style="gap:16px">${Object.keys(SET.v.PLOT_COLORS).map(k =>
+        `<label class="row" style="gap:6px"><b class="small">${{LINE: "LINE (one line)", OFF: "OFF (onstage)"}[k] || k}</b>${inp("PLOT_COLORS." + k, "color")}</label>`).join("")}</div>`);
   },
   cues() {
     const ct = SET.v.CUE_TYPES, ql = new Set(SET.v.QLAB_CUES), ob = new Set(SET.v.OFF_BOARD_CUES);

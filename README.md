@@ -10,6 +10,8 @@ You write the mic plot once, as a plain spreadsheet (or draft it from the color-
 
 Nothing is guessed: the same input always gives the same output.
 
+![Mic Plot Tools: run sheet, Show mode and script follow](docs/images/showcase/00-cover.png)
+
 ![The dashboard](docs/images/dashboard.png)
 
 > **Not affiliated with Yamaha.** The `.CLF` format isn't published; the layout used here was worked out from QL Editor files (see [Credits](#credits)). Always open the result in QL Editor and spot-check it before a show.
@@ -20,12 +22,24 @@ Nothing is guessed: the same input always gives the same output.
 |---|---|
 | ![Show mode](docs/images/showmode.png) | **Show mode**: one scene at a time, for running the show: QL number, GO cue (sound / projection cues highlighted), mics up / down, every channel's state, lines in the order they're said, show notes, and what's coming up. Switch to the live **run sheet** or any other sheet (cast, characters, switches, cues, receivers…). |
 | ![Run sheet](docs/images/runsheet.png) | **Live run sheet**: change the format instantly (“ALL ON except …” or full lists, changes vs. on-now, colors, symbols), drag column widths, set font sizes per column. Nothing changes in your files until you press **Save to spreadsheet**. |
+| ![Channel strips](docs/images/runsheet-strips.png) | **Channel strips**: show mics up / down, switches and who has lines as a strip of every channel in the plot's colors, per column and at any size; dashed boxes come on or go off *during* the scene, small numbers give the order things happen. Also in Show mode and on paper. |
+| ![Script follow](docs/images/script-follow.png) | **Script follow** (optional, off by default): on-device speech recognition follows the actors through the script, shows when each GO is due and how late it was taken, and only if you choose, moves Show mode. Document, rolling-lines or karaoke view. |
 | ![Mic plot editor](docs/images/plot.png) | **Mic plot editor**: a spreadsheet in the browser. Click a mic cell and press `O` on, `L` lead, `I` one line, `F` on stage off, `S` switch, `-` / `+` for mid-scene changes. Copy / paste to and from Excel, undo, fill down. |
 | ![Quick changes](docs/images/quick.png) | **Quick changes before a show**: change a mic, a cue, cut or add a scene; the app lists exactly what to do **on the console by hand** (recall, change, store) compared with what's on the board, so you don't have to load a new file. |
 | ![Settings](docs/images/settings.png) | **Settings as forms**, with previews: board titles at 16 characters, board colors and labels, receivers, run sheet layout. |
 | ![Print](docs/images/characters.png) | **Print or save as PDF**: cast list, characters, mics by channel, run sheet, switches, cues, mic grid, show notes… |
 
-Also: import a **sound / projection cue sheet** (each cue goes in its scene by page, with a review first), **show notes** for things you can't fix in time (shown in red everywhere you look), a **new-show wizard**, backups of every save, and everything also works **from the command line** without the app.
+Also: **MIDI & OSC** in and out (follow the show from QLab or the console, drive QLab from Show mode; several sources at once), import a **sound / projection cue sheet** (each cue goes in its scene by page, with a review first), **show notes** for things you can't fix in time (shown in red everywhere you look), **script follow** (optional, off by default: follows the script from the vocal feed, says when each GO is due and if you're late), a **new-show wizard**, backups of every save, and everything also works **from the command line** without the app.
+
+### Gallery
+
+The screenshots use a made-up show.
+
+| | |
+|---|---|
+| ![Channel strips](docs/images/showcase/01-runsheet.png) | ![Show mode](docs/images/showcase/02-showmode.png) |
+| ![Script follow](docs/images/showcase/03-script-follow.png) | ![Karaoke view](docs/images/showcase/04-karaoke.png) |
+| ![Recognizers](docs/images/showcase/05-recognizers.png) | ![Print](docs/images/showcase/06-print.png) |
 
 ## Requirements
 
@@ -87,6 +101,8 @@ ON-OFF Cara (Maid) | when: off after the chorus
 | [docs/SETTINGS.md](docs/SETTINGS.md) | Every setting, with its default. |
 | [docs/SHOW_SHEET.md](docs/SHOW_SHEET.md) | Every tab of the SHOW sheet, symbols and colors. |
 | [docs/BOARD.md](docs/BOARD.md) | Building console scenes: the SCRIPT INPUT, merge modes, Focus, loading into the console. |
+| [docs/LIVE.md](docs/LIVE.md) | MIDI & OSC: connections, rules, recipes for QLab and the console. |
+| [docs/FOLLOW.md](docs/FOLLOW.md) | Script follow (optional, off by default): follow the script from live audio, verify GO timing. |
 | [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md) | The code, for fixing or extending it. |
 
 ## Folder layout
@@ -95,7 +111,8 @@ ON-OFF Cara (Maid) | when: off after the chorus
 |---|---|
 | `make_sheets.py`, `mic_plot_to_clf.py`, `plot_to_input.py`, `new_show.py`, `cues_import.py`, `quick.py` | The command-line scripts. |
 | `gui.py`, `app/`, `Mic Plot Tools.command` | The app (optional) and a double-click launcher. |
-| `plot_io.py`, `settings_io.py` | Helpers the app uses. |
+| `plot_io.py`, `settings_io.py`, `live.py` | Helpers the app uses (`live.py`: MIDI & OSC). |
+| `follow/` | Script follow (optional): recognizers, place tracking, cue timing. |
 | `default_settings.py` | Every setting with its default. Change settings per show, in `shows/<Show>/show_settings.py`. |
 | `examples/Example Show/` | A small made-up show: an example of every file you provide and every file you get. |
 | `templates/` | Blank QL5 files the scripts need. |
